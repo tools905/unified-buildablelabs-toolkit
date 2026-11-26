@@ -29,6 +29,10 @@ const nextConfig: NextConfig = {
     staleTimes: {
       dynamic: 30,
     },
+    // Talent Bank's spreadsheet import sends the file to a server action.
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   // These pages were folded into the Dashboard (the full tool catalog and the admin overview) or
   // removed. Old links and bookmarks land on the Dashboard instead of a 404.

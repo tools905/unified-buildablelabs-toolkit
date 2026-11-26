@@ -31,3 +31,26 @@ describe("Talent Bank", () => {
     expect(applicationSchema.safeParse({ fullName: "Priya", email: "p@x.com", consent: true }).success).toBe(true);
   });
 });
+
+describe("Talent Bank round two", () => {
+  it("tidies shouted names and labels role fit", async () => {
+    const { displayName, fitLabel } = await import("@/lib/utils/talent");
+    expect(displayName("CHANDRA KISHOR JHA")).toBe("Chandra Kishor Jha");
+    expect(displayName("R PRABHAS RAJU")).toBe("R Prabhas Raju");
+    expect(displayName("Niladribihari Mohanta")).toBe("Niladribihari Mohanta");
+    expect(fitLabel("backend_ai")).toBe("Backend + AI Integration");
+    expect(fitLabel("other", " Design Engineer ")).toBe("Design Engineer");
+    expect(fitLabel("other", "")).toBe("Other role");
+    expect(fitLabel(null)).toBeNull();
+  });
+
+  it("spots the same person and guesses spreadsheet columns", async () => {
+    const { emailKey, phoneKey, guessField } = await import("@/lib/utils/talent");
+    expect(emailKey(" A@X.com ")).toBe("a@x.com");
+    expect(phoneKey("+91 98765-43210")).toBe(phoneKey("9876543210"));
+    expect(phoneKey("12345")).toBeNull();
+    expect(["Student Name", "Email ID", "Mobile No.", "LinkedIn Profile", "GitHub", "Branch", "CGPA", "S.No"].map(guessField)).toEqual([
+      "fullName", "email", "phone", "linkedinUrl", "links", "role", "notes", "skip",
+    ]);
+  });
+});

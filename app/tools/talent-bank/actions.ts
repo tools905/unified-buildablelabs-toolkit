@@ -6,7 +6,8 @@ import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import * as talent from "@/lib/services/talent-service";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
-import type { TalentShelf } from "@/lib/utils/talent";
+import * as sheets from "@/lib/services/talent-sheet-service";
+import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { CandidateInput } from "@/lib/validation/talent-schema";
 
 type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -88,4 +89,42 @@ export async function setFormLinkAction(change: { active?: boolean; fresh?: bool
     const link = await talent.setFormLink(supabase, workspace.id, user.id, change);
     return { token: link.token, active: link.active };
   });
+}
+
+export async function setFitAction(candidateId: string, fit: FitRole | null, other: string | null) {
+  return run(({ supabase, user }) => talent.setFit(supabase, candidateId, user.id, fit, other));
+}
+
+export async function setSelectedAction(candidateId: string, selected: boolean) {
+  return run(({ supabase, user }) => talent.setSelected(supabase, candidateId, user.id, selected));
+}
+
+export async function setHiredAction(candidateId: string, hired: boolean) {
+  return run(({ supabase, user }) => talent.setHired(supabase, candidateId, user.id, hired));
+}
+
+// The Excel export: kept under Settings → Downloads too (admins only).
+export async function exportTalentAction() {
+  return run(async ({ supabase, user, workspace }) => ({ url: await sheets.exportTalent(supabase, workspace.id, user.id) }));
+}
+
+// Reads a college's spreadsheet for the import preview: its columns, rows, which field each column
+// fills, and who is already here.
+export async function analyzeImportAction(formData: FormData) {
+  return run(async ({ supabase, workspace }) => {
+    const file = formData.get("file");
+    if (!(file instanceof File)) throw new Error("Choose a spreadsheet to import.");
+    if (!/\.(xlsx|csv)$/i.test(file.name)) throw new Error("Use an Excel (.xlsx) or CSV file. An older .xls file can be saved as .xlsx from Excel.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("That file is over 5 MB.");
+    const { headers, rows } = await sheets.readSpreadsheet(await file.arrayBuffer(), file.name);
+    if (!headers.length || !rows.length) throw new Error("That sheet looks empty. The first sheet needs a heading row and people under it.");
+    const [mapping, existing] = await Promise.all([sheets.mapColumns(headers, rows), sheets.existingKeys(supabase, workspace.id)]);
+    return { headers, rows, mapping, existing };
+  });
+}
+
+export async function importCandidatesAction(input: { source: string; people: sheets.ImportPerson[] }) {
+  return run(async ({ supabase, user, workspace }) =>
+    sheets.importCandidates(supabase, { workspaceId: workspace.id, userId: user.id, source: input.source.trim().slice(0, 120) || "Imported list", people: input.people }),
+  );
 }

@@ -1,20 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FileText, Link2, Paperclip, Plus, Search, Sparkles, UserPlus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CandidateForm } from "@/components/talent/candidate-form";
 import { CandidatePanel } from "@/components/talent/candidate-panel";
 import { FormLinkDialog } from "@/components/talent/form-link-dialog";
+import { ImportDialog } from "@/components/talent/import-dialog";
 import { Avatar } from "@/components/talent/avatar";
+import { FitChip } from "@/components/talent/fit-chip";
+import { exportTalentAction } from "@/app/tools/talent-bank/actions";
 import type { TalentCandidate } from "@/lib/services/talent-service";
-import { daysUntilPurge, hostLabel, SHELVES, type TalentShelf } from "@/lib/utils/talent";
+import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";
 
-// Talent Bank: four shelves with their counts, a search, and a card for each candidate. A card opens
-// the candidate; "Add candidate" takes a resume and fills in what it can; "Application link" is the
-// form candidates fill in themselves.
+type View = { kind: "shelf"; shelf: Exclude<TalentShelf, "hired"> } | { kind: "selected" } | { kind: "hired" };
+const VIEW_KEY = "tc-talent-layout";
+const shortDay = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const cameFrom = (candidate: TalentCandidate) => (candidate.added_via === "form" ? "Applied" : candidate.added_via === "import" ? "Imported" : "Added");
+
+// Talent Bank: the four shelves as tiles, two quiet views on top of them (★ Selected and Hired), a
+// role-fit filter, search, and everyone as a tidy list or as cards. Excel in and out on the right.
 export function TalentBank({
   candidates,
   workspaceId,
@@ -26,30 +33,65 @@ export function TalentBank({
   formLink: { token: string; active: boolean } | null;
   applyBase: string;
 }) {
-  const [shelf, setShelf] = useState<TalentShelf>("new");
+  const [view, setView] = useState<View>({ kind: "shelf", shelf: "new" });
+  const [fit, setFit] = useState<FitRole | "unset" | "">("");
   const [query, setQuery] = useState("");
+  const [layout, setLayout] = useState<"list" | "cards">("list");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
+  const [dialog, setDialog] = useState<"add" | "link" | "import" | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  const counts = useMemo(() => Object.fromEntries(SHELVES.map((item) => [item.key, candidates.filter((c) => c.shelf === item.key).length])), [candidates]);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after the first paint
+      if (saved === "cards" || saved === "list") setLayout(saved);
+    } catch {}
+  }, []);
+  const chooseLayout = (next: "list" | "cards") => {
+    setLayout(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {}
+  };
+
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { selected: candidates.filter((c) => c.selected).length };
+    for (const shelf of [...SHELVES.map((item) => item.key), "hired"]) result[shelf] = candidates.filter((c) => c.shelf === shelf).length;
+    return result;
+  }, [candidates]);
+
+  const searching = Boolean(query.trim());
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return candidates
-      .filter((candidate) => (words.length ? true : candidate.shelf === shelf))
-      .filter((candidate) => {
-        const haystack = [candidate.full_name, candidate.role, candidate.location, candidate.email, candidate.source, candidate.notes].join(" ").toLowerCase();
+      .filter((c) => (words.length ? true : view.kind === "selected" ? c.selected : view.kind === "hired" ? c.shelf === "hired" : c.shelf === view.shelf))
+      .filter((c) => (!fit ? true : fit === "unset" ? !c.fit_role : c.fit_role === fit))
+      .filter((c) => {
+        const haystack = [c.full_name, c.role, c.location, c.email, c.source, c.notes, fitLabel(c.fit_role, c.fit_role_other)].join(" ").toLowerCase();
         return words.every((word) => haystack.includes(word));
       });
-  }, [candidates, shelf, query]);
-  const open = candidates.find((candidate) => candidate.id === openId) ?? null;
+  }, [candidates, view, fit, query]);
+  const open = candidates.find((c) => c.id === openId) ?? null;
+
+  async function exportExcel() {
+    setExporting(true);
+    setExportError(null);
+    const result = await exportTalentAction();
+    setExporting(false);
+    if (result.ok) window.location.assign(result.url);
+    else setExportError(result.error);
+  }
+
+  const pill = (on: boolean) =>
+    cn("flex items-center gap-1.5 border px-3 py-1.5 text-xs transition-colors", on ? "border-primary-hover/70 bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:text-foreground");
 
   return (
     <div>
-      {/* The shelves, as tiles with their counts. */}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="tablist" aria-label="Shelves">
         {SHELVES.map((item) => {
-          const on = shelf === item.key && !query.trim();
+          const on = view.kind === "shelf" && view.shelf === item.key && !searching;
           return (
             <button
               key={item.key}
@@ -57,13 +99,10 @@ export function TalentBank({
               role="tab"
               aria-selected={on}
               onClick={() => {
-                setShelf(item.key);
+                setView({ kind: "shelf", shelf: item.key as Exclude<TalentShelf, "hired"> });
                 setQuery("");
               }}
-              className={cn(
-                "group relative overflow-hidden border p-3.5 text-left transition-colors",
-                on ? "border-primary-hover/70 bg-primary/10" : "border-border bg-card hover:border-primary/40",
-              )}
+              className={cn("relative overflow-hidden border p-3.5 text-left transition-colors", on ? "border-primary-hover/70 bg-primary/10" : "border-border bg-card hover:border-primary/40")}
             >
               {on ? <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary-hover to-transparent" /> : null}
               <span className="flex items-baseline justify-between gap-2">
@@ -76,97 +115,160 @@ export function TalentBank({
         })}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      {/* Quiet views and filters on top of the shelves, with Excel on the right. */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" aria-pressed={view.kind === "selected"} onClick={() => setView(view.kind === "selected" ? { kind: "shelf", shelf: "new" } : { kind: "selected" })} className={pill(view.kind === "selected")}>
+          <Star className={cn("h-3.5 w-3.5", counts.selected ? "fill-amber-400 text-amber-400" : "")} />
+          Selected <span className="tabular-nums text-muted-foreground">{counts.selected}</span>
+        </button>
+        <button type="button" aria-pressed={view.kind === "hired"} onClick={() => setView(view.kind === "hired" ? { kind: "shelf", shelf: "new" } : { kind: "hired" })} className={pill(view.kind === "hired")}>
+          <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
+          Hired <span className="tabular-nums text-muted-foreground">{counts.hired}</span>
+        </button>
+        <select value={fit} onChange={(event) => setFit(event.target.value as FitRole | "unset" | "")} aria-label="Role fit" className={cn(pill(Boolean(fit)), "h-[30px] bg-background py-0 pr-2")}>
+          <option value="">All role fits</option>
+          {FIT_ROLES.map((role) => (
+            <option key={role.key} value={role.key}>
+              {role.key === "other" ? "Other roles" : role.label}
+            </option>
+          ))}
+          <option value="unset">Role fit not set</option>
+        </select>
+        <span className="ml-auto flex items-center gap-2">
+          <span className="flex border border-border p-0.5" role="group" aria-label="Layout">
+            <button type="button" aria-pressed={layout === "list"} aria-label="List" onClick={() => chooseLayout("list")} className={cn("p-1.5", layout === "list" ? "bg-muted text-foreground" : "text-muted-foreground")}>
+              <Rows3 className="h-4 w-4" />
+            </button>
+            <button type="button" aria-pressed={layout === "cards"} aria-label="Cards" onClick={() => chooseLayout("cards")} className={cn("p-1.5", layout === "cards" ? "bg-muted text-foreground" : "text-muted-foreground")}>
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+          </span>
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDialog("import")}>
+            <FileSpreadsheet className="h-4 w-4" />
+            Import
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={exporting} onClick={() => void exportExcel()}>
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Export
+          </Button>
+        </span>
+      </div>
+      {exportError ? <p className="mt-2 text-xs text-destructive">{exportError}</p> : null}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[14rem] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search every shelf: name, role, city, email…" className="pl-9" />
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search everyone: name, role, city, email…" className="pl-9" />
         </div>
-        <Button type="button" variant="outline" className="gap-2" onClick={() => setLinkOpen(true)}>
+        <Button type="button" variant="outline" className="gap-2" onClick={() => setDialog("link")}>
           <Link2 className="h-4 w-4" />
           Application link
           <span className={cn("h-1.5 w-1.5 rounded-full", formLink?.active ? "bg-emerald-400" : "bg-quiet")} aria-label={formLink?.active ? "on" : "off"} />
         </Button>
-        <Button type="button" className="gap-2" onClick={() => setAdding(true)}>
+        <Button type="button" className="gap-2" onClick={() => setDialog("add")}>
           <UserPlus className="h-4 w-4" />
           Add candidate
         </Button>
       </div>
 
-      {query.trim() ? <p className="mt-3 text-xs text-muted-foreground">{shown.length} found across all shelves</p> : null}
+      <p className="mt-4 text-xs text-muted-foreground">
+        {searching
+          ? `${shown.length} found across everyone`
+          : `${shown.length} ${shown.length === 1 ? "person" : "people"} · ${view.kind === "selected" ? "Selected, on any shelf" : view.kind === "hired" ? "Hired" : SHELF_LABELS[view.shelf]}${fit ? " · filtered by role fit" : ""}`}
+      </p>
 
       {shown.length === 0 ? (
-        <div className="mt-6 grid place-items-center border border-dashed border-border px-6 py-16 text-center">
+        <div className="mt-3 grid place-items-center border border-dashed border-border px-6 py-14 text-center">
           <Sparkles className="h-7 w-7 text-quiet" />
-          <p className="mt-3 font-medium">{query.trim() ? "Nobody matches that" : `No one on ${SHELVES.find((item) => item.key === shelf)?.label} yet`}</p>
-          {!query.trim() && shelf === "new" ? (
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Add someone by hand, or share the application link and let people come to you.
-            </p>
-          ) : null}
-          {!query.trim() && shelf === "new" ? (
-            <div className="mt-4 flex gap-2">
-              <Button type="button" size="sm" className="gap-1.5" onClick={() => setAdding(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                Add candidate
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => setLinkOpen(true)}>
-                Share the link
-              </Button>
-            </div>
-          ) : null}
+          <p className="mt-3 font-medium">{searching || fit ? "Nobody matches that" : view.kind === "selected" ? "Nobody is selected yet" : view.kind === "hired" ? "Nobody hired yet" : "Nobody here yet"}</p>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            {view.kind === "selected" ? "Open someone and tap the star to add them to the shortlist." : "Add someone, import a college's list, or share the application link."}
+          </p>
         </div>
-      ) : (
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((candidate) => {
-            const resume = candidate.files.find((file) => file.kind === "resume");
-            const work = candidate.files.filter((file) => file.kind === "work").length;
+      ) : layout === "list" ? (
+        <ul className="mt-2 divide-y divide-border border border-border bg-card">
+          {shown.map((c) => {
+            const resume = c.files.some((file) => file.kind === "resume");
+            const extras = c.files.filter((file) => file.kind === "work").length + c.links.length;
             return (
-              <li key={candidate.id}>
+              <li key={c.id}>
+                <button type="button" onClick={() => setOpenId(c.id)} className="group grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-primary/5 md:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6rem_4.5rem]">
+                  <Avatar name={c.full_name} />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
+                      {c.selected ? <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Selected" /> : null}
+                      {c.shelf === "hired" ? <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Hired" /> : null}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
+                  </span>
+                  <span className="hidden min-w-0 md:block">
+                    {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-xs text-quiet">Role fit not set</span>}
+                  </span>
+                  <span className="hidden truncate text-xs text-chrome md:block">{c.location || "—"}</span>
+                  <span className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
+                    <FileText className={cn("h-3.5 w-3.5", resume ? "text-[#a9b8ff]" : "text-quiet/50")} aria-label={resume ? "Has a resume" : "No resume"} />
+                    {extras ? (
+                      <span className="flex items-center gap-0.5">
+                        <Paperclip className="h-3.5 w-3.5" />
+                        {extras}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="text-right text-[11px] text-quiet" suppressHydrationWarning>
+                    {c.shelf === "rejected" && c.rejected_at ? <span className="text-amber-400">{daysUntilPurge(c.rejected_at)}d left</span> : shortDay(c.created_at)}
+                    <span className="block">{searching ? SHELF_LABELS[c.shelf] : cameFrom(c)}</span>
+                  </span>
+                  {c.fit_role ? (
+                    <span className="col-span-3 col-start-2 md:hidden">
+                      <FitChip fit={c.fit_role} other={c.fit_role_other} />
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <ul className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((c) => {
+            const resume = c.files.some((file) => file.kind === "resume");
+            const extras = c.files.filter((file) => file.kind === "work").length + c.links.length;
+            return (
+              <li key={c.id}>
                 <button
                   type="button"
-                  onClick={() => setOpenId(candidate.id)}
-                  className="card-shadow group flex h-full w-full flex-col border border-border bg-card p-4 text-left transition-colors hover:border-primary/50"
+                  onClick={() => setOpenId(c.id)}
+                  className={cn(
+                    "group relative flex h-full w-full flex-col border bg-card p-4 text-left transition-colors hover:border-primary/50",
+                    c.selected ? "border-amber-400/40" : "border-border",
+                  )}
                 >
-                  <span className="flex items-start gap-3">
-                    <Avatar name={candidate.full_name} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium group-hover:text-primary-hover">{candidate.full_name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {[candidate.role, candidate.location].filter(Boolean).join(" · ") || "No role or city yet"}
-                      </span>
+                  {c.selected ? <Star className="absolute right-3 top-3 h-4 w-4 fill-amber-400 text-amber-400" aria-label="Selected" /> : null}
+                  <span className="flex items-center gap-3 pr-6">
+                    <Avatar name={c.full_name} />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
                     </span>
-                    {candidate.added_via === "form" ? (
-                      <span className="shrink-0 border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#a9b8ff]">Applied</span>
-                    ) : null}
                   </span>
-                  <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    {resume ? (
-                      <span className="flex items-center gap-1 text-chrome">
-                        <FileText className="h-3.5 w-3.5" />
-                        Resume
-                      </span>
-                    ) : null}
-                    {work ? (
-                      <span className="flex items-center gap-1">
-                        <Paperclip className="h-3.5 w-3.5" />
-                        {work} work {work === 1 ? "file" : "files"}
-                      </span>
-                    ) : null}
-                    {candidate.links.slice(0, 2).map((link) => (
-                      <span key={link} className="truncate">
-                        {hostLabel(link)}
-                      </span>
-                    ))}
+                  <span className="mt-3 min-h-[22px]">
+                    {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-[11px] text-quiet">Role fit not set</span>}
                   </span>
-                  <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-[11px] text-quiet">
-                    <span suppressHydrationWarning>Added {new Date(candidate.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
-                    {candidate.shelf === "rejected" && candidate.rejected_at ? (
-                      <span className="text-amber-400" suppressHydrationWarning>
-                        Deleted in {daysUntilPurge(candidate.rejected_at)} days
-                      </span>
-                    ) : query.trim() ? (
-                      <span>{SHELVES.find((item) => item.key === candidate.shelf)?.label}</span>
-                    ) : null}
+                  <span className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3 text-[11px] text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="truncate text-chrome">{c.location || "No city"}</span>
+                      <FileText className={cn("h-3.5 w-3.5 shrink-0", resume ? "text-[#a9b8ff]" : "text-quiet/50")} />
+                      {extras ? (
+                        <span className="flex shrink-0 items-center gap-0.5">
+                          <Paperclip className="h-3.5 w-3.5" />
+                          {extras}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 text-quiet" suppressHydrationWarning>
+                      {c.shelf === "rejected" && c.rejected_at ? <span className="text-amber-400">{daysUntilPurge(c.rejected_at)}d left</span> : `${cameFrom(c)} ${shortDay(c.created_at)}`}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -176,8 +278,9 @@ export function TalentBank({
       )}
 
       {open ? <CandidatePanel candidate={open} workspaceId={workspaceId} onClose={() => setOpenId(null)} /> : null}
-      {adding ? <CandidateForm workspaceId={workspaceId} onClose={() => setAdding(false)} /> : null}
-      {linkOpen ? <FormLinkDialog link={formLink} applyBase={applyBase} onClose={() => setLinkOpen(false)} /> : null}
+      {dialog === "add" ? <CandidateForm workspaceId={workspaceId} onClose={() => setDialog(null)} /> : null}
+      {dialog === "link" ? <FormLinkDialog link={formLink} applyBase={applyBase} onClose={() => setDialog(null)} /> : null}
+      {dialog === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }

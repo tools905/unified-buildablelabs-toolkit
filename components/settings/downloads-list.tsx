@@ -41,6 +41,7 @@ function summary(item: DownloadRow) {
 // A small file glyph with a folded corner: PDF in blue, CSV in green.
 function FileGlyph({ kind, faded }: { kind: DownloadRow["kind"]; faded: boolean }) {
   const pdf = kind === "board_pdf";
+  const label = pdf ? "PDF" : kind === "talent_xlsx" ? "XLSX" : "CSV";
   return (
     <div className={cn("relative grid h-12 w-10 shrink-0 place-items-end pb-1.5", faded && "opacity-40")} aria-hidden>
       <div
@@ -48,7 +49,7 @@ function FileGlyph({ kind, faded }: { kind: DownloadRow["kind"]; faded: boolean 
         style={{ clipPath: "polygon(0 0, 70% 0, 100% 22%, 100% 100%, 0 100%)" }}
       />
       <div className={cn("absolute right-0 top-0 h-[22%] w-[30%] border-b border-l", pdf ? "border-primary-hover/50 bg-primary-hover/30" : "border-emerald-400/40 bg-emerald-400/25")} />
-      <span className={cn("relative mx-auto font-mono text-[9px] font-semibold tracking-wider", pdf ? "text-[#a9b8ff]" : "text-emerald-300")}>{pdf ? "PDF" : "CSV"}</span>
+      <span className={cn("relative mx-auto font-mono text-[9px] font-semibold tracking-wider", pdf ? "text-[#a9b8ff]" : "text-emerald-300")}>{label}</span>
     </div>
   );
 }
@@ -208,6 +209,10 @@ export function DownloadsList({ downloads, currentUserId, isAdmin }: { downloads
                                 >
                                   <RotateCcw className="h-3.5 w-3.5" />
                                   Make again
+                                </Button>
+                              ) : item.kind === "talent_xlsx" ? (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href="/tools/talent-bank">Export again</Link>
                                 </Button>
                               ) : item.kind === "tickets_csv" ? (
                                 <Button asChild size="sm" variant="outline">

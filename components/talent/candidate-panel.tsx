@@ -1,14 +1,15 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Download, ExternalLink, Eye, FileText, Link2, Loader2, Mail, MapPin, Paperclip, Pencil, Phone, Trash2, X } from "lucide-react";
+import { BadgeCheck, Download, ExternalLink, Eye, FileText, Link2, Loader2, Mail, MapPin, Paperclip, Pencil, Phone, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/talent/avatar";
 import { CandidateForm } from "@/components/talent/candidate-form";
 import { fileProblem, uploadTalentFile } from "@/components/talent/upload";
-import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setShelfAction } from "@/app/tools/talent-bank/actions";
+import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setFitAction, setHiredAction, setSelectedAction, setShelfAction } from "@/app/tools/talent-bank/actions";
+import { Input } from "@/components/ui/input";
 import type { TalentCandidate, TalentFile } from "@/lib/services/talent-service";
-import { ACCEPT_ATTRIBUTE, daysUntilPurge, hostLabel, MAX_WORK_FILES, purgeDate, SHELVES, type TalentShelf } from "@/lib/utils/talent";
+import { ACCEPT_ATTRIBUTE, daysUntilPurge, displayName, FIT_ROLES, hostLabel, MAX_WORK_FILES, purgeDate, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { formatBytes } from "@/lib/utils/downloads";
 import { cn } from "@/lib/utils/cn";
 
@@ -20,6 +21,7 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [otherRole, setOtherRole] = useState(candidate.fit_role_other ?? "");
   const fileInput = useRef<HTMLInputElement>(null);
   const resume = candidate.files.find((file) => file.kind === "resume");
   const work = candidate.files.filter((file) => file.kind === "work");
@@ -94,9 +96,21 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
             <Avatar name={candidate.full_name} large />
             <div className="min-w-0 flex-1">
               <p className="font-mono text-[11px] tracking-wider text-muted-foreground">BL-{candidate.reference_code}</p>
-              <h2 className="truncate text-xl font-semibold">{candidate.full_name}</h2>
+              <h2 className="truncate text-xl font-semibold">{displayName(candidate.full_name)}</h2>
               <p className="truncate text-sm text-muted-foreground">{candidate.role || "No role yet"}</p>
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-pressed={candidate.selected}
+              aria-label={candidate.selected ? "Selected: tap to unmark" : "Mark as selected"}
+              title={candidate.selected ? "Selected (tap to unmark)" : "Mark as selected"}
+              disabled={pending}
+              onClick={() => act(() => setSelectedAction(candidate.id, !candidate.selected))}
+            >
+              <Star className={cn("h-4 w-4", candidate.selected && "fill-amber-400 text-amber-400")} />
+            </Button>
             <Button type="button" variant="ghost" size="icon" aria-label="Edit" onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" />
             </Button>
@@ -127,6 +141,25 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
               </button>
             ))}
           </div>
+          {candidate.shelf === "hired" ? (
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-emerald-300" suppressHydrationWarning>
+              <BadgeCheck className="h-4 w-4" />
+              Hired{candidate.hired_at ? ` on ${new Date(candidate.hired_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
+              <button type="button" disabled={pending} onClick={() => act(() => setHiredAction(candidate.id, false))} className="text-muted-foreground underline hover:text-foreground">
+                Undo (back to In process)
+              </button>
+            </p>
+          ) : candidate.shelf === "in_process" ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => act(() => setHiredAction(candidate.id, true))}
+              className="mt-2 flex items-center gap-1.5 text-xs text-emerald-300 hover:underline"
+            >
+              <BadgeCheck className="h-4 w-4" />
+              Offer made or joined? Mark as hired
+            </button>
+          ) : null}
           {candidate.shelf === "rejected" && candidate.rejected_at ? (
             <p className="mt-2 text-xs text-amber-400" suppressHydrationWarning>
               Deleted for good on {purgeDate(candidate.rejected_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" })} ({daysUntilPurge(candidate.rejected_at)} days). Move them to another shelf to keep them.
@@ -140,6 +173,40 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
               {error}
             </p>
           ) : null}
+
+          <section>
+            <h3 className="eyebrow mb-1">Role fit</h3>
+            <p className="mb-2 text-xs text-muted-foreground">What you think they&apos;d be good for here. Optional.</p>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Role fit">
+              {FIT_ROLES.map((role) => {
+                const on = candidate.fit_role === role.key;
+                return (
+                  <button
+                    key={role.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={pending}
+                    onClick={() => act(() => setFitAction(candidate.id, on ? null : (role.key as FitRole), role.key === "other" ? otherRole : null))}
+                    className={cn("border px-3 py-1.5 text-xs transition-colors", on ? "border-primary-hover bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}
+                  >
+                    {role.label}
+                  </button>
+                );
+              })}
+            </div>
+            {candidate.fit_role === "other" ? (
+              <Input
+                value={otherRole}
+                onChange={(event) => setOtherRole(event.target.value)}
+                onBlur={() => otherRole !== (candidate.fit_role_other ?? "") && act(() => setFitAction(candidate.id, "other", otherRole))}
+                onKeyDown={(event) => event.key === "Enter" && (event.currentTarget as HTMLInputElement).blur()}
+                placeholder="Name the role (optional), e.g. Design Engineer"
+                maxLength={120}
+                className="mt-2"
+              />
+            ) : null}
+          </section>
 
           <section>
             <h3 className="eyebrow mb-2">Contact</h3>
@@ -216,7 +283,7 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
 
         <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <span className="text-[11px] text-quiet" suppressHydrationWarning>
-            {candidate.added_via === "form" ? "Applied through the link" : "Added by hand"} · {new Date(candidate.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            {candidate.added_via === "form" ? "Applied through the link" : candidate.added_via === "import" ? "Imported from a list" : "Added by hand"} · {new Date(candidate.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
           </span>
           {confirmDelete ? (
             <span className="flex items-center gap-1.5">

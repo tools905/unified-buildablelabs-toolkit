@@ -6,7 +6,7 @@ import { readPdfText } from "@/lib/mcp/pdf-pages";
 import { isOpenRouterConfigured, requestOpenRouterJson } from "@/lib/services/openrouter-service";
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
-import { ACCEPTED_FILES, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type TalentShelf } from "@/lib/utils/talent";
+import { ACCEPTED_FILES, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
 
 // Talent Bank (admin only; see migration 068). Admin screens use the signed-in client, so the
@@ -32,7 +32,12 @@ export type TalentCandidate = {
   links: string[];
   answers: { built?: string | null; why?: string | null };
   shelf: TalentShelf;
-  added_via: "manual" | "form";
+  added_via: "manual" | "form" | "import";
+  fit_role: FitRole | null;
+  fit_role_other: string | null;
+  selected: boolean;
+  selected_at: string | null;
+  hired_at: string | null;
   reference_code: string;
   rejected_at: string | null;
   created_at: string;
@@ -40,7 +45,7 @@ export type TalentCandidate = {
   files: TalentFile[];
 };
 
-const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at)";
+const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at)";
 
 const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
   full_name: input.fullName,
@@ -113,11 +118,52 @@ export async function removeFile(supabase: SupabaseClient<any>, fileId: string) 
   if (path) await supabase.storage.from(TALENT_BUCKET).remove([path]);
 }
 
-// Rejecting starts the 60-day clock; moving back off Rejected stops it.
+// Rejecting starts the 60-day clock; moving back off Rejected stops it. Moving someone onto a shelf
+// also takes them out of Hired.
 export async function setShelf(supabase: SupabaseClient<any>, candidateId: string, shelf: TalentShelf) {
+  const now = new Date().toISOString();
   const { error } = await supabase
     .from("talent_candidates")
-    .update({ shelf, rejected_at: shelf === "rejected" ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+    .update({ shelf, rejected_at: shelf === "rejected" ? now : null, ...(shelf === "hired" ? {} : { hired_at: null, hired_by: null }), updated_at: now })
+    .eq("id", candidateId);
+  if (error) throw error;
+}
+
+// What an admin thinks they'd be good for here (or nothing).
+export async function setFit(supabase: SupabaseClient<any>, candidateId: string, userId: string, fit: FitRole | null, other: string | null) {
+  if (fit && !["full_stack", "backend_ai", "wildcard", "other"].includes(fit)) throw new Error("Pick a role from the list.");
+  const { error } = await supabase
+    .from("talent_candidates")
+    .update({
+      fit_role: fit,
+      fit_role_other: fit === "other" ? other?.trim().slice(0, 120) || null : null,
+      fit_set_by: fit ? userId : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", candidateId);
+  if (error) throw error;
+}
+
+// The gold Selected mark: a shortlist on top of whatever shelf they're on.
+export async function setSelected(supabase: SupabaseClient<any>, candidateId: string, userId: string, selected: boolean) {
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("talent_candidates")
+    .update({ selected, selected_at: selected ? now : null, selected_by: selected ? userId : null, updated_at: now })
+    .eq("id", candidateId);
+  if (error) throw error;
+}
+
+// Offer made or joined: off the shelves into Hired, with the date. Undoing puts them back in In process.
+export async function setHired(supabase: SupabaseClient<any>, candidateId: string, userId: string, hired: boolean) {
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("talent_candidates")
+    .update(
+      hired
+        ? { shelf: "hired", hired_at: now, hired_by: userId, rejected_at: null, updated_at: now }
+        : { shelf: "in_process", hired_at: null, hired_by: null, updated_at: now },
+    )
     .eq("id", candidateId);
   if (error) throw error;
 }

@@ -2,7 +2,8 @@
 // accepted, and reading contact details out of a resume's text. Shared by the admin screens, the
 // public application form and the server.
 
-export type TalentShelf = "new" | "later" | "in_process" | "rejected";
+// "hired" isn't one of the four shelf tiles: hired people sit in a quiet Hired view of their own.
+export type TalentShelf = "new" | "later" | "in_process" | "rejected" | "hired";
 
 export const SHELVES: { key: TalentShelf; label: string; hint: string }[] = [
   { key: "new", label: "New", hint: "Just added, not looked at yet" },
@@ -10,7 +11,63 @@ export const SHELVES: { key: TalentShelf; label: string; hint: string }[] = [
   { key: "in_process", label: "In process", hint: "Talking to them now" },
   { key: "rejected", label: "Rejected", hint: "Deleted for good 60 days after rejecting" },
 ];
-export const SHELF_LABELS = Object.fromEntries(SHELVES.map((shelf) => [shelf.key, shelf.label])) as Record<TalentShelf, string>;
+export const SHELF_LABELS = { ...Object.fromEntries(SHELVES.map((shelf) => [shelf.key, shelf.label])), hired: "Hired" } as Record<TalentShelf, string>;
+
+// What an admin thinks someone would be good for here.
+export type FitRole = "full_stack" | "backend_ai" | "wildcard" | "other";
+export const FIT_ROLES: { key: FitRole; label: string }[] = [
+  { key: "full_stack", label: "Full-Stack Engineer" },
+  { key: "backend_ai", label: "Backend + AI Integration" },
+  { key: "wildcard", label: "Wildcard Generalist" },
+  { key: "other", label: "Other" },
+];
+export function fitLabel(fit: FitRole | null | undefined, other?: string | null) {
+  if (!fit) return null;
+  if (fit === "other") return other?.trim() || "Other role";
+  return FIT_ROLES.find((role) => role.key === fit)?.label ?? null;
+}
+
+// "CHANDRA KISHOR JHA" reads as "Chandra Kishor Jha"; names already in mixed case are left alone.
+export function displayName(name: string) {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (trimmed !== trimmed.toUpperCase() && trimmed !== trimmed.toLowerCase()) return trimmed;
+  return trimmed.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, start: string, letter: string) => start + letter.toUpperCase());
+}
+
+// For spotting someone already in Talent Bank: the email in lower case, or the phone's last 10 digits.
+export const emailKey = (email: string | null | undefined) => (email ?? "").trim().toLowerCase() || null;
+export const phoneKey = (phone: string | null | undefined) => {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : null;
+};
+
+// The candidate fields a spreadsheet column can fill; "notes" keeps anything else worth keeping.
+export type ImportField = "fullName" | "email" | "phone" | "role" | "location" | "linkedinUrl" | "links" | "notes" | "skip";
+export const IMPORT_FIELDS: { key: ImportField; label: string }[] = [
+  { key: "fullName", label: "Name" },
+  { key: "email", label: "Email" },
+  { key: "phone", label: "Phone" },
+  { key: "role", label: "Role" },
+  { key: "location", label: "City" },
+  { key: "linkedinUrl", label: "LinkedIn" },
+  { key: "links", label: "Work link" },
+  { key: "notes", label: "Add to notes" },
+  { key: "skip", label: "Leave out" },
+];
+
+// A first guess from the column's heading alone (the AI refines it when it's set up).
+export function guessField(header: string): ImportField {
+  const h = header.toLowerCase();
+  if (/linked\s*in/.test(h)) return "linkedinUrl";
+  if (/e-?mail/.test(h)) return "email";
+  if (/phone|mobile|contact\s*(no|number)|whats\s*app/.test(h)) return "phone";
+  if (/^(full\s*)?name$|student\s*name|candidate\s*name|^name\b/.test(h)) return "fullName";
+  if (/city|location|address|hometown/.test(h)) return "location";
+  if (/role|position|interest|domain|specialization|branch|stream/.test(h)) return "role";
+  if (/github|portfolio|website|behance|resume|cv|project|link|drive/.test(h)) return "links";
+  if (/^(s\.?\s*no|sr\.?\s*no|serial|#|id)$/.test(h.trim())) return "skip";
+  return "notes";
+}
 
 export const REJECTED_KEEP_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;

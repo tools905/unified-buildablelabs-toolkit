@@ -7,7 +7,7 @@ import type { ContentIdeaStatus } from "@/lib/db/types";
 export const KEEP_DOWNLOADS_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type DownloadKind = "board_pdf" | "tickets_csv";
+export type DownloadKind = "board_pdf" | "tickets_csv" | "talent_xlsx";
 
 const shortDay = (day: string, withYear: boolean) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
