@@ -54,12 +54,12 @@ export function DiscardDialog({
         <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{idea.title}</p>
         <p className="mt-3 text-sm text-muted-foreground">
           {discarding
-            ? "It moves to Discarded (hidden between Ideas and Feedback). Anyone can restore it to where it was."
+            ? "It moves to Discarded (hidden between Ideas and Feedback). Anyone can restore it to where it was. Whoever added it gets an email saying you discarded it."
             : "The idea, its files, comments and Pencil reviews are removed. This can't be undone."}
         </p>
         {discarding ? (
           <label className="mt-3 block text-xs text-muted-foreground">
-            Why? (optional)
+            Why? (optional, sent to whoever added it)
             <textarea
               value={reason}
               onChange={(event) => setReason(event.target.value)}

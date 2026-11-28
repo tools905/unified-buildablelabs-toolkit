@@ -337,6 +337,44 @@ export async function sendContentCommentEmail(
   });
 }
 
+// Someone discarded or restored an idea this person added: who did it, on which idea, and (when
+// discarding) the reason they gave.
+export function contentDiscardEmailHtml(input: {
+  recipientName: string;
+  actorName: string;
+  ideaTitle: string;
+  kind: "discarded" | "restored";
+  reason: string | null;
+  restoredTo?: string;
+  url: string;
+}) {
+  const what =
+    input.kind === "discarded"
+      ? `<p>${escapeHtml(input.actorName)} discarded your idea <strong>${escapeHtml(input.ideaTitle)}</strong> on the Content Board.</p>${
+          input.reason
+            ? `<p>Their reason:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #1f6f5b;background:#f4f4f4">${escapeHtml(input.reason)}</blockquote>`
+            : "<p>No reason was given.</p>"
+        }<p>It's in the Discarded column, where anyone can restore it.</p>`
+      : `<p>${escapeHtml(input.actorName)} restored your idea <strong>${escapeHtml(input.ideaTitle)}</strong>. It's back in ${escapeHtml(input.restoredTo ?? "Ideas")} on the Content Board.</p>`;
+  return `<p>Hi ${escapeHtml(input.recipientName)},</p>${what}${button(input.url, "Open the idea")}<p style="color:#666;font-size:12px">Sent by ${PRODUCT_NAME} because you added this idea on the Content Board.</p>`;
+}
+
+export async function sendContentDiscardEmail(
+  supabase: SupabaseClient<any>,
+  input: Parameters<typeof contentDiscardEmailHtml>[0] & { to: string; workspaceId: string },
+) {
+  return sendEmail(supabase, {
+    to: input.to,
+    subject:
+      input.kind === "discarded"
+        ? `${input.actorName} discarded your idea: ${input.ideaTitle}`
+        : `${input.actorName} restored your idea: ${input.ideaTitle}`,
+    html: contentDiscardEmailHtml(input),
+    type: input.kind === "discarded" ? "content_idea_discarded" : "content_idea_restored",
+    workspaceId: input.workspaceId,
+  });
+}
+
 // A day's Instagram/LinkedIn slots were overfilled on purpose: the admins see who, which post, and why.
 export function overLimitEmailHtml(input: { recipientName: string; actorName: string; ideaTitle: string; day: string; platforms: string; reason: string; url: string }) {
   return `<p>Hi ${escapeHtml(input.recipientName)},</p><p>${escapeHtml(input.actorName)} put <strong>${escapeHtml(input.ideaTitle)}</strong> on ${escapeHtml(input.day)}, which already had 2 ${escapeHtml(input.platforms)} posts.</p><p>Their reason:</p><blockquote style="margin:0 0 12px;padding:8px 12px;border-left:3px solid #1f6f5b;background:#f4f4f4">${escapeHtml(input.reason)}</blockquote>${button(input.url, "Open the calendar")}<p style="color:#666;font-size:12px">Sent by ${PRODUCT_NAME} to admins when a day goes over 2 Instagram or 2 LinkedIn posts.</p>`;

@@ -3,7 +3,7 @@ import { writeAuditLog } from "@/lib/services/audit-service";
 import { createNotification } from "@/lib/services/notification-service";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { canDiscard, canMoveIdea, openPointsText, type AfterChanges, deriveIdeaTitle, diffAssignees, groupIntoDrafts, latestActivity } from "@/lib/utils/content-board";
-import { sendContentIdeaAssignedEmail } from "@/lib/services/email-service";
+import { sendContentDiscardEmail, sendContentIdeaAssignedEmail } from "@/lib/services/email-service";
 import { BASE_PATH, getAppLink } from "@/lib/utils/app-url";
 import { COUNTED_STATUSES, slotsUsed, type SlottedPlatform } from "@/lib/utils/posting-slots";
 import { autoSchedule, checkPostingDay, notifyOverLimit, ScheduleNeedsInput } from "@/lib/services/posting-slots-service";
@@ -379,6 +379,7 @@ export async function moveContentIdea(
       .from("content_ideas")
       .update({ discarded_at: null, discarded_by: null, discard_reason: null, discarded_from: null })
       .eq("id", ideaId);
+    await notifyCreatorOfDiscard(supabase, { workspaceId, ideaId, actorId, kind: "restored", restoredTo: to });
   }
   // Shortlisted and beyond, the review round is over: what the admin asked for after the changes no
   // longer applies (if the idea comes back to Feedback, the admin decides afresh).
@@ -646,6 +647,7 @@ export async function discardIdea(
     entityId: ideaId,
     metadata: { from: idea.status, reason: trimmed },
   });
+  await notifyCreatorOfDiscard(supabase, { workspaceId, ideaId, actorId, kind: "discarded", reason: trimmed });
 }
 
 // Puts a discarded idea back in the column it was discarded from (Ideas if that isn't known).
@@ -674,6 +676,60 @@ export async function restoreIdea(supabase: SupabaseClient<any>, workspaceId: st
     entityId: ideaId,
     metadata: { to },
   });
+  await notifyCreatorOfDiscard(supabase, { workspaceId, ideaId, actorId, kind: "restored", restoredTo: to });
+}
+
+const COLUMN_NAMES: Partial<Record<ContentIdeaStatus, string>> = {
+  idea: "Ideas",
+  feedback: "Feedback",
+  approved: "Shortlisted",
+  in_progress: "In Progress",
+  posted: "Posted",
+};
+
+// Tells whoever added the idea (by email and in the bell) that someone else discarded or restored it.
+// Best effort: the discard or restore is already saved, so a failed email never undoes it.
+export async function notifyCreatorOfDiscard(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; ideaId: string; actorId: string; kind: "discarded" | "restored"; reason?: string | null; restoredTo?: ContentIdeaStatus },
+) {
+  try {
+    const { data: idea } = await supabase.from("content_ideas").select("title, created_by").eq("id", input.ideaId).maybeSingle();
+    if (!idea?.created_by || idea.created_by === input.actorId) return;
+    const { data: people } = await supabase.from("profiles").select("id, full_name, email").in("id", [input.actorId, idea.created_by]);
+    const person = (id: string) => people?.find((candidate: { id: string }) => candidate.id === id);
+    const actorName = person(input.actorId)?.full_name || person(input.actorId)?.email || "Someone";
+    const creator = person(idea.created_by);
+    const title = idea.title || "your idea";
+    const column = COLUMN_NAMES[input.restoredTo ?? "idea"] ?? "Ideas";
+    const reason = input.kind === "discarded" ? input.reason?.trim() || null : null;
+    await Promise.allSettled([
+      createNotification({
+        userId: idea.created_by,
+        type: input.kind === "discarded" ? "content_idea_discarded" : "content_idea_restored",
+        title: input.kind === "discarded" ? "Your idea was discarded" : "Your idea was restored",
+        message:
+          input.kind === "discarded"
+            ? `${actorName} discarded \u201c${title}\u201d.${reason ? ` Reason: ${reason}` : ""}`
+            : `${actorName} restored \u201c${title}\u201d to ${column}.`,
+      }),
+      creator?.email
+        ? sendContentDiscardEmail(supabase, {
+            to: creator.email,
+            recipientName: creator.full_name || creator.email,
+            actorName,
+            ideaTitle: title,
+            kind: input.kind,
+            reason,
+            restoredTo: column,
+            url: getAppLink(`/tools/content-board?idea=${input.ideaId}`),
+            workspaceId: input.workspaceId,
+          })
+        : Promise.resolve(),
+    ]);
+  } catch (error) {
+    console.error("discard notification failed", error);
+  }
 }
 
 // Admins only: removes a discarded idea and its files for good.
