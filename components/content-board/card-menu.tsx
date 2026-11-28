@@ -74,7 +74,7 @@ export function CardMenu({
         ) : null}
         {idea.file_count > 0 ? (
           <DropdownMenuItem asChild>
-            <a href={ideaPdfUrl(idea.id)} rel="noopener">
+            <a href={ideaPdfUrl(idea.id, [], { marks: true })} rel="noopener">
               <Download />
               Download latest draft (PDF)
             </a>

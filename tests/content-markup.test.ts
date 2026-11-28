@@ -264,3 +264,17 @@ describe("downloading a review as a PDF", () => {
     expect(pageCommands(0)).not.toMatch(/RG/);
   });
 });
+
+describe("downloading a draft with every Pencil review on it", () => {
+  it("puts the newest review of each page on it", async () => {
+    const { mergeReviewPages } = await import("@/lib/utils/markup");
+    const stroke = (color: string) => ({ tool: "pen" as const, color, width: 0.004, points: [0, 0, 1, 1] });
+    const merged = mergeReviewPages([
+      { createdAt: "2026-11-28T14:29:00Z", pages: [{ attachmentId: "a", pageNumber: 1, strokes: [stroke("#000002")] }] },
+      { createdAt: "2026-11-28T12:18:00Z", pages: [{ attachmentId: "a", pageNumber: 1, strokes: [stroke("#000001")] }, { attachmentId: "a", pageNumber: 2, strokes: [stroke("#000003")] }] },
+    ]);
+    expect(merged.find((page) => page.pageNumber === 1)!.strokes.map((s) => s.color)).toEqual(["#000002"]);
+    expect(merged.find((page) => page.pageNumber === 2)!.strokes.map((s) => s.color)).toEqual(["#000003"]);
+    expect(merged).toHaveLength(2);
+  });
+});

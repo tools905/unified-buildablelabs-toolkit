@@ -135,3 +135,18 @@ export function describePages(positions: number[]) {
   if (sorted.length === 1) return `page ${sorted[0]}`;
   return `pages ${sorted.slice(0, -1).join(", ")} and ${sorted[sorted.length - 1]}`;
 }
+
+// Several Pencil reviews of one draft as one set of marks per page: each page carries the newest
+// review that marked it (two reviews' handwriting on one page would be unreadable), so a later
+// round replaces an earlier one page by page. Each review stays downloadable on its own.
+export function mergeReviewPages(
+  reviews: { createdAt: string; pages: { attachmentId: string; pageNumber: number; strokes: MarkupStroke[] }[] }[],
+) {
+  const merged = new Map<string, { attachmentId: string; pageNumber: number; strokes: MarkupStroke[] }>();
+  for (const review of [...reviews].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    for (const page of review.pages) {
+      if (page.strokes.length) merged.set(markupPageKey(page.attachmentId, page.pageNumber), page);
+    }
+  }
+  return [...merged.values()];
+}

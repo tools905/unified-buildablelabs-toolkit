@@ -7,7 +7,8 @@ import { exportFolder, listAttachments } from "@/lib/services/content-attachment
 import { CONTENT_BUCKET, groupIntoDrafts } from "@/lib/utils/content-board";
 import { exportKey, ideaPdfFileName, pageSizeFor } from "@/lib/utils/content-export";
 import { mimeTypeFromPath } from "@/lib/utils/download-name";
-import { markupPageKey, type MarkupStroke } from "@/lib/utils/markup";
+import { markupPageKey, mergeReviewPages, type MarkupStroke } from "@/lib/utils/markup";
+import { createHash } from "node:crypto";
 import { drawMarksOnPage } from "@/lib/utils/markup-pdf";
 
 const DOWNLOAD_LINK_TTL_SECONDS = 10 * 60;
@@ -79,6 +80,7 @@ export async function getIdeaPdfDownloadUrl(
   ideaId: string,
   fileIds: string[] = [],
   review: { id: string; authorName: string; fileIds: string[]; pages: { attachmentId: string; pageNumber: number; strokes: MarkupStroke[] }[] } | null = null,
+  options: { allMarks?: boolean } = {},
 ) {
   const { data: idea, error } = await supabase
     .from("content_ideas")
@@ -101,8 +103,11 @@ export async function getIdeaPdfDownloadUrl(
   );
   if (files.length === 0) throw new NothingToDownloadError();
 
+  // `allMarks`: the draft with its Pencil reviews drawn on (each page with its newest review).
+  if (!review && options.allMarks) review = await allMarksOn(supabase, ideaId, files.map((file) => file.id));
+
   const draftName = drafts.length > 1 ? `${idea.title} - draft ${draftIndex + 1}` : idea.title;
-  const fileName = ideaPdfFileName(review ? `${draftName} - review by ${review.authorName}` : draftName);
+  const fileName = ideaPdfFileName(review ? (review.id.startsWith("all-") ? `${draftName} - with Pencil marks` : `${draftName} - review by ${review.authorName}`) : draftName);
   const storage = supabase.storage.from(CONTENT_BUCKET);
   const marks = new Map(
     (review?.pages ?? []).map((page) => [markupPageKey(page.attachmentId, page.pageNumber), page.strokes] as const),
@@ -134,4 +139,26 @@ export async function getIdeaPdfDownloadUrl(
   const { data, error: signError } = await storage.createSignedUrl(path, DOWNLOAD_LINK_TTL_SECONDS, { download: fileName });
   if (signError || !data?.signedUrl) throw signError ?? new Error("Could not prepare the download.");
   return data.signedUrl;
+}
+
+// The Pencil reviews of these files as one set of marks (each page with its newest review), or null
+// when there are none. Its id names the reviews it's made of, so a newer review makes a new PDF.
+async function allMarksOn(supabase: SupabaseClient<any>, ideaId: string, fileIds: string[]) {
+  const { data, error } = await supabase
+    .from("content_idea_reviews")
+    .select("id, created_at, file_ids, pages:content_idea_review_pages(attachment_id, page_number, strokes)")
+    .eq("idea_id", ideaId)
+    .overlaps("file_ids", fileIds);
+  if (error) throw error;
+  const reviews = (data ?? []).map((row) => ({
+    id: row.id as string,
+    createdAt: row.created_at as string,
+    pages: ((row.pages as { attachment_id: string; page_number: number; strokes: MarkupStroke[] }[]) ?? [])
+      .filter((page) => fileIds.includes(page.attachment_id))
+      .map((page) => ({ attachmentId: page.attachment_id, pageNumber: page.page_number, strokes: page.strokes ?? [] })),
+  }));
+  const pages = mergeReviewPages(reviews);
+  if (!pages.length) return null;
+  const key = createHash("sha1").update(reviews.map((item) => item.id).sort().join(",")).digest("hex").slice(0, 8);
+  return { id: `all-v2-${key}`, authorName: "", fileIds, pages };
 }

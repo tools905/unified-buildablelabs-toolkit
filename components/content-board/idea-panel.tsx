@@ -161,6 +161,8 @@ export function IdeaPanel({
   const currentDraftFileIds = (currentDraft?.items ?? [])
     .filter((item) => item.attachment.kind !== "link")
     .map((item) => item.attachment.id);
+  // Pencil reviews of the draft on screen: its download then has their marks drawn on.
+  const draftHasMarks = (data?.markupReviews ?? []).some((review) => review.fileIds.some((id) => currentDraftFileIds.includes(id)));
   const currentKind = attachments[index]?.kind;
 
   // A file dropped just outside the upload box would make the browser open it and leave the app.
@@ -262,7 +264,7 @@ export function IdeaPanel({
               {hasFiles ? (
                 // A plain link, so the download works on phones and in in-app browsers too.
                 <a
-                  href={ideaPdfUrl(idea.id, currentDraftFileIds)}
+                  href={ideaPdfUrl(idea.id, currentDraftFileIds, { marks: draftHasMarks })}
                   rel="noopener"
                   className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline"
                 >
@@ -272,6 +274,12 @@ export function IdeaPanel({
                     : drafts.length > 1
                       ? "Download latest draft as PDF"
                       : "Download PDF"}
+                  {draftHasMarks ? " with Pencil marks" : ""}
+                </a>
+              ) : null}
+              {hasFiles && draftHasMarks ? (
+                <a href={ideaPdfUrl(idea.id, currentDraftFileIds)} rel="noopener" className="inline-flex min-h-8 items-center text-muted-foreground hover:text-foreground hover:underline">
+                  Without marks
                 </a>
               ) : null}
               {livePostUrl ? (

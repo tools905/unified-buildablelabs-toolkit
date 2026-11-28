@@ -222,11 +222,12 @@ function DraftList({
                 </button>
                 {fileIds.length > 0 ? (
                   // A plain link, so the download works on phones and in in-app browsers too.
+                  // With Pencil reviews, the download has their marks drawn on.
                   <a
-                    href={ideaPdfUrl(ideaId, fileIds)}
+                    href={ideaPdfUrl(ideaId, fileIds, { marks: draftReviews.length > 0 })}
                     rel="noopener"
-                    aria-label={`Download draft ${draft.number} as PDF`}
-                    title={`Download draft ${draft.number} as PDF`}
+                    aria-label={`Download draft ${draft.number} as PDF${draftReviews.length ? " with Pencil marks" : ""}`}
+                    title={`Download draft ${draft.number} as PDF${draftReviews.length ? " with Pencil marks" : ""}`}
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <Download className="h-4 w-4" />

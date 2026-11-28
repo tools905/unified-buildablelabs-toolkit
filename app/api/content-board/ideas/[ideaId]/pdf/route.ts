@@ -15,6 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // `?files=<id>,<id>` picks the draft to download (the one on screen); without it, the latest draft.
 // `?review=<id>` downloads a Pencil review: its draft with the marks drawn on.
+// `?marks=all` downloads the draft with its Pencil reviews drawn on, each page with its newest review.
 export async function GET(request: Request, { params }: { params: Promise<{ ideaId: string }> }) {
   await requireEnabledTool("content-board");
   const { ideaId } = await params;
@@ -32,7 +33,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ idea
     if (UUID.test(reviewId) && (!review || review.ideaId !== ideaId)) {
       return new NextResponse("This review no longer exists.", { status: 404 });
     }
-    const url = await getIdeaPdfDownloadUrl(supabase, ideaId, fileIds, review);
+    const allMarks = new URL(request.url).searchParams.get("marks") === "all";
+    const url = await getIdeaPdfDownloadUrl(supabase, ideaId, fileIds, review, { allMarks });
     return NextResponse.redirect(url, { status: 303, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof NothingToDownloadError) return new NextResponse(error.message, { status: 404 });
