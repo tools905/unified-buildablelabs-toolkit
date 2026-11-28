@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { HoverLink } from "@/components/dashboard/hover-link";
 import { Badge } from "@/components/ui/badge";
 import { cookies } from "next/headers";
 import { DesktopSidebar, SIDEBAR_COOKIE } from "@/components/dashboard/desktop-sidebar";
@@ -43,12 +43,12 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background">
       <div className="lg:hidden">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-card/95 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-sm backdrop-blur">
-          <Link href="/dashboard" className="block min-w-0">
+          <HoverLink href="/dashboard" className="block min-w-0">
             <div className="truncate text-base font-bold tracking-tight text-foreground">
               BuildableLabs
             </div>
             <div className="text-xs text-muted-foreground">Team Connect</div>
-          </Link>
+          </HoverLink>
           <div className="flex shrink-0 items-center gap-2">
             <Badge>{admin ? "Admin" : "Member"}</Badge>
             <NotificationBell unreadCount={unreadCount} />

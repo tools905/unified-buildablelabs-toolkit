@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import Link from "next/link";
+import { HoverLink } from "@/components/dashboard/hover-link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
@@ -131,7 +131,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
   const active = isActive(pathname, item);
 
   return (
-    <Link
+    <HoverLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       // Collapsed to icons: the name shows on hover and is read out by screen readers.
@@ -147,7 +147,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
     >
       <Icon className="h-4 w-4 shrink-0" />
       {collapsed ? null : <span>{item.label}</span>}
-    </Link>
+    </HoverLink>
   );
 }
 

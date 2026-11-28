@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { HoverLink } from "@/components/dashboard/hover-link";
 import { cn } from "@/lib/utils/cn";
 
 // The top of every page: today's greeting (lib/utils/greeting.ts) in the serif face, the person's
@@ -23,7 +23,7 @@ export function TodayBar({
       </p>
       <div className="hidden shrink-0 flex-col items-end gap-1.5 sm:flex">
         <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-chrome">{date}</span>
-        <Link
+        <HoverLink
           href="/notifications"
           className={cn(
             "flex items-center gap-1.5 text-xs transition-colors",
@@ -32,7 +32,7 @@ export function TodayBar({
         >
           <span className={cn("h-1.5 w-1.5 rounded-full", unreadCount ? "bg-primary-hover shadow-[0_0_8px_2px_rgba(39,91,255,0.6)]" : "bg-quiet")} />
           {unreadCount ? `${unreadCount} unread ${unreadCount === 1 ? "notification" : "notifications"}` : "You're all caught up"}
-        </Link>
+        </HoverLink>
       </div>
     </div>
   );

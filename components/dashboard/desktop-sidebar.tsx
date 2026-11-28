@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { HoverLink } from "@/components/dashboard/hover-link";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LogoutButton } from "@/components/dashboard/logout-button";
@@ -44,7 +44,7 @@ export function DesktopSidebar({
     >
       <div className={cn("border-b border-border/60", collapsed ? "flex flex-col items-center gap-2 px-2 py-4" : "px-5 py-5")}>
         <div className={cn("flex items-start", collapsed ? "flex-col items-center gap-2" : "justify-between gap-2")}>
-          <Link href="/dashboard" className="block min-w-0" title={collapsed ? "BuildableLabs Team Connect" : undefined}>
+          <HoverLink href="/dashboard" className="block min-w-0" title={collapsed ? "BuildableLabs Team Connect" : undefined}>
             {collapsed ? (
               <span className="grid h-10 w-10 place-items-center rounded-md bg-primary/10 text-sm font-bold text-primary">BL</span>
             ) : (
@@ -53,7 +53,7 @@ export function DesktopSidebar({
                 <div className="text-xs text-muted-foreground">Team Connect</div>
               </>
             )}
-          </Link>
+          </HoverLink>
           <button
             type="button"
             onClick={toggle}
