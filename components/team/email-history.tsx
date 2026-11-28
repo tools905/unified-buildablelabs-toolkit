@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ListToolbar } from "@/components/dashboard/list-toolbar";
-import { deleteEmailLogsAction } from "@/app/actions/email-logs";
+import { deleteEmailLogsAction } from "@/lib/client-actions/email-logs";
 import { describeRange, type DateRange } from "@/lib/utils/date-range";
 
 type EmailLog = {

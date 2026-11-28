@@ -1,4 +1,4 @@
-import { addStoredAttachmentAction } from "@/app/tools/content-board/actions";
+import { addStoredAttachmentAction } from "@/components/content-board/board-actions";
 import { prepareImage } from "@/components/content-board/compress-image";
 import { renderPdfThumbnail } from "@/components/content-board/pdf-thumbnail";
 import { createClient } from "@/lib/supabase/client";

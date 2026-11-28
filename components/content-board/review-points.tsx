@@ -9,7 +9,7 @@ import {
   deleteReviewPointAction,
   setIdeaReviewedAction,
   setReviewPointResolvedAction,
-} from "@/app/tools/content-board/actions";
+} from "@/components/content-board/board-actions";
 import { formatWhen } from "@/components/content-board/activity";
 import { cn } from "@/lib/utils/cn";
 import { MAX_REVIEW_POINT_LENGTH, MIN_REVIEW_POINT_LENGTH } from "@/lib/utils/content-board";

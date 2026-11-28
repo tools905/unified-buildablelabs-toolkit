@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { countChanges, diffLines, diffWords, type DiffRow } from "@/lib/utils/text-diff";
 import { pickNewsletterContent, type NewsletterContent } from "@/lib/utils/newsletter-versions";
-import { listVersionsAction } from "@/app/tools/newsletter/actions";
+import { listVersionsAction } from "@/lib/client-actions/newsletter";
 import type { NewsletterPostVersion } from "@/components/newsletter/types";
 
 const CURRENT = "current";

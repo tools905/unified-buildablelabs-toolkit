@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { AssigneePicker } from "@/components/content-board/assignee-picker";
-import { setIdeaAssigneesAction } from "@/app/tools/content-board/actions";
+import { setIdeaAssigneesAction } from "@/components/content-board/board-actions";
 import {
   assigneeLabel,
   type ContentIdeaWithRelations,

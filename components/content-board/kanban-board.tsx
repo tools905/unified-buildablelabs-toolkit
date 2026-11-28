@@ -8,7 +8,7 @@ import { CreateIdeaDialog } from "@/components/content-board/create-idea-dialog"
 import { DiscardDialog } from "@/components/content-board/discard-dialog";
 import { BoardFilters, NO_FILTERS, type BoardFilterValues } from "@/components/content-board/board-filters";
 import { ExportDialog } from "@/components/content-board/export-dialog";
-import { restoreIdeaAction } from "@/app/tools/content-board/actions";
+import { restoreIdeaAction } from "@/components/content-board/board-actions";
 import { IdeaCard } from "@/components/content-board/idea-card";
 import { IdeaDetail } from "@/components/content-board/idea-detail";
 import { IdeaPanel } from "@/components/content-board/idea-panel";

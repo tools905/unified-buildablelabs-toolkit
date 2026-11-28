@@ -5,7 +5,7 @@ import { FileText, Loader2, Paperclip, Plus, ScanText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { createCandidateAction, discardUploadsAction, readResumeAction, updateCandidateAction } from "@/app/tools/talent-bank/actions";
+import { createCandidateAction, discardUploadsAction, readResumeAction, updateCandidateAction } from "@/lib/client-actions/talent-bank";
 import { fileProblem, uploadTalentFile, type UploadedFile } from "@/components/talent/upload";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";

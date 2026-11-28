@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { deleteDiscardedIdeaAction, discardIdeaAction } from "@/app/tools/content-board/actions";
+import { deleteDiscardedIdeaAction, discardIdeaAction } from "@/components/content-board/board-actions";
 import type { ContentIdeaWithRelations } from "@/components/content-board/types";
 
 // Discarding an idea (anyone, from Ideas or Feedback) with an optional reason, or deleting a discarded

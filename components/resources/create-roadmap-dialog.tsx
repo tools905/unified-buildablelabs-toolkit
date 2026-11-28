@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createRoadmapAction } from "@/app/tools/resources/actions";
+import { createRoadmapAction } from "@/lib/client-actions/resources";
 
 export function CreateRoadmapDialog({ label = "Add topic" }: { label?: string }) {
   const [open, setOpen] = useState(false);

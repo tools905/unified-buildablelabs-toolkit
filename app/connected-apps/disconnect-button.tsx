@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { InlineConfirmButton } from "@/components/content-board/inline-confirm-button";
-import { disconnectAppAction } from "@/app/connected-apps/actions";
+import { disconnectAppAction } from "@/lib/client-actions/connected-apps";
 
 export function DisconnectButton({ clientId, name }: { clientId: string; name: string }) {
   const [pending, startTransition] = useTransition();

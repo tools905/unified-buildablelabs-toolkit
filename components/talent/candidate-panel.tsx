@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/talent/avatar";
 import { CandidateForm } from "@/components/talent/candidate-form";
 import { fileProblem, uploadTalentFile } from "@/components/talent/upload";
-import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setFitAction, setHiredAction, setSelectedAction, setShelfAction } from "@/app/tools/talent-bank/actions";
+import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setFitAction, setHiredAction, setSelectedAction, setShelfAction } from "@/lib/client-actions/talent-bank";
 import { Input } from "@/components/ui/input";
 import type { TalentCandidate, TalentFile } from "@/lib/services/talent-service";
 import { ACCEPT_ATTRIBUTE, daysUntilPurge, displayName, FIT_ROLES, hostLabel, MAX_WORK_FILES, purgeDate, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";

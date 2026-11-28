@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createResourceAction } from "@/app/tools/resources/actions";
+import { createResourceAction } from "@/lib/client-actions/resources";
 import { RESOURCE_CATEGORIES } from "@/lib/validation/resource-schema";
 
 export function CreateResourceDialog({ roadmaps }: { roadmaps: { id: string; name: string }[] }) {

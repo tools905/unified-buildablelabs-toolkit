@@ -23,7 +23,7 @@ import { AssignDialog } from "@/components/content-board/assign-dialog";
 import { useIdeaMoves } from "@/components/content-board/use-idea-moves";
 import { SCHEDULE_CANCELLED, useSchedulePrompt } from "@/components/content-board/schedule-prompt";
 import { useUrlState } from "@/components/dashboard/use-url-state";
-import { scheduleIdeaAction } from "@/app/tools/content-board/actions";
+import { scheduleIdeaAction } from "@/components/content-board/board-actions";
 import {
   CONTENT_COLUMNS,
   PLATFORM_META,

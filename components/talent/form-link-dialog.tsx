@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { setFormLinkAction } from "@/app/tools/talent-bank/actions";
+import { setFormLinkAction } from "@/lib/client-actions/talent-bank";
 import { cn } from "@/lib/utils/cn";
 
 // The shared application link: copy it, open the form, switch it on or off, or replace it (the old

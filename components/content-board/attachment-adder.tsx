@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { addLinkAttachmentAction } from "@/app/tools/content-board/actions";
+import { addLinkAttachmentAction } from "@/components/content-board/board-actions";
 import { UploadDropZone } from "@/components/content-board/upload-drop-zone";
 import { uploadAttachmentFile } from "@/components/content-board/upload-attachment";
 import { MAX_ATTACHMENTS_PER_IDEA } from "@/lib/utils/content-board";

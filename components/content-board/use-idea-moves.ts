@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { moveIdeaAction } from "@/app/tools/content-board/actions";
+import { moveIdeaAction } from "@/components/content-board/board-actions";
 import { SCHEDULE_CANCELLED, useSchedulePrompt } from "@/components/content-board/schedule-prompt";
 import type { ContentIdeaWithRelations } from "@/components/content-board/types";
 import type { ContentIdeaStatus } from "@/lib/db/types";

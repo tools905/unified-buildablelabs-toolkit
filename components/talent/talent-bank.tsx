@@ -10,7 +10,7 @@ import { FormLinkDialog } from "@/components/talent/form-link-dialog";
 import { ImportDialog } from "@/components/talent/import-dialog";
 import { Avatar } from "@/components/talent/avatar";
 import { FitChip } from "@/components/talent/fit-chip";
-import { exportTalentAction } from "@/app/tools/talent-bank/actions";
+import { exportTalentAction } from "@/lib/client-actions/talent-bank";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";

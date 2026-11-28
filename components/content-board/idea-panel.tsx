@@ -25,7 +25,7 @@ import {
 } from "@/components/content-board/types";
 import type { ContentIdeaStatus } from "@/lib/db/types";
 import { loadPanel, peekFreshPanel, peekPanel, storePanel } from "@/components/content-board/panel-cache";
-import { removeAttachmentAction } from "@/app/tools/content-board/actions";
+import { removeAttachmentAction } from "@/components/content-board/board-actions";
 import { requestPageImages } from "@/components/content-board/request-page-images";
 
 // Signed links last an hour; reuse them for 45 minutes so refreshing the panel

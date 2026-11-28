@@ -10,7 +10,7 @@ import { ReferenceLinksField } from "@/components/content-board/reference-links-
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteIdeaAction, updateIdeaAction } from "@/app/tools/content-board/actions";
+import { deleteIdeaAction, updateIdeaAction } from "@/components/content-board/board-actions";
 import { SCHEDULE_CANCELLED, useSchedulePrompt } from "@/components/content-board/schedule-prompt";
 import {
   CONTENT_COLUMNS,

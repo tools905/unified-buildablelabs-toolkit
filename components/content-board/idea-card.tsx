@@ -5,7 +5,7 @@ import { CalendarDays, Check, Clock, History, ExternalLink, Link as LinkIcon, Fi
 import { CardMenu } from "@/components/content-board/card-menu";
 import { format, formatDistanceToNowStrict, isBefore, parseISO, startOfToday } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { setPostUrlAction } from "@/app/tools/content-board/actions";
+import { setPostUrlAction } from "@/components/content-board/board-actions";
 import { describeActivity } from "@/lib/utils/content-board";
 import type { ContentIdeaStatus } from "@/lib/db/types";
 import { cn } from "@/lib/utils/cn";

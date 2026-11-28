@@ -49,7 +49,7 @@ import {
   publishPostAction,
   removeStaleImagesAction,
   updatePostAction,
-} from "@/app/tools/newsletter/actions";
+} from "@/lib/client-actions/newsletter";
 import type { NewsletterMemberOption, NewsletterPost } from "@/components/newsletter/types";
 
 type SaveState = "saved" | "saving" | "unsaved";

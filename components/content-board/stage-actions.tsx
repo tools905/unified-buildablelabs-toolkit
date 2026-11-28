@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CONTENT_COLUMNS, assigneeLabel, type ContentIdeaWithRelations } from "@/components/content-board/types";
 import { nextStep, type AfterChanges } from "@/lib/utils/content-board";
-import { markChangesDoneAction, restoreIdeaAction, setAfterChangesAction } from "@/app/tools/content-board/actions";
+import { markChangesDoneAction, restoreIdeaAction, setAfterChangesAction } from "@/components/content-board/board-actions";
 import { formatWhen } from "@/components/content-board/activity";
 import { cn } from "@/lib/utils/cn";
 import { slotsUsed } from "@/lib/utils/posting-slots";

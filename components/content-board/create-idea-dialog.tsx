@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createIdeaAction } from "@/app/tools/content-board/actions";
+import { createIdeaAction } from "@/components/content-board/board-actions";
 import { UploadDropZone } from "@/components/content-board/upload-drop-zone";
 import { CaptionField } from "@/components/content-board/caption-field";
 import { AssigneePicker } from "@/components/content-board/assignee-picker";

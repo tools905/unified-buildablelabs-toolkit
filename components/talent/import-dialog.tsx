@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { Check, FileSpreadsheet, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { analyzeImportAction, importCandidatesAction } from "@/app/tools/talent-bank/actions";
+import { analyzeImportAction, importCandidatesAction } from "@/lib/client-actions/talent-bank";
 import { emailKey, IMPORT_FIELDS, phoneKey, type ImportField } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";
 

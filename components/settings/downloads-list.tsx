@@ -7,7 +7,7 @@ import { Download, FolderDown, RotateCcw, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportProgress } from "@/components/content-board/export-progress";
 import { useBoardExport, type ExportParams } from "@/components/content-board/use-board-export";
-import { deleteDownloadAction } from "@/app/actions/downloads";
+import { deleteDownloadAction } from "@/lib/client-actions/downloads";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { COLUMN_LABELS } from "@/lib/utils/content-board";
 import { expiryLabel, formatBytes, KEEP_DOWNLOADS_DAYS } from "@/lib/utils/downloads";
