@@ -133,7 +133,6 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
   return (
     <Link
       href={item.href}
-      prefetch
       aria-current={active ? "page" : undefined}
       // Collapsed to icons: the name shows on hover and is read out by screen readers.
       title={collapsed ? item.label : undefined}

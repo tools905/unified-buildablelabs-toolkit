@@ -4,11 +4,11 @@ import { createNotification } from "@/lib/services/notification-service";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { canDiscard, canMoveIdea, openPointsText, type AfterChanges, deriveIdeaTitle, diffAssignees, groupIntoDrafts, latestActivity } from "@/lib/utils/content-board";
 import { sendContentIdeaAssignedEmail } from "@/lib/services/email-service";
-import { getAppLink } from "@/lib/utils/app-url";
+import { BASE_PATH, getAppLink } from "@/lib/utils/app-url";
 import { COUNTED_STATUSES, slotsUsed, type SlottedPlatform } from "@/lib/utils/posting-slots";
 import { autoSchedule, checkPostingDay, notifyOverLimit, ScheduleNeedsInput } from "@/lib/services/posting-slots-service";
 import type { ContentIdeaStatus, ContentPlatform } from "@/lib/db/types";
-import { removeStoredFilesForIdea, signPaths } from "@/lib/services/content-attachment-service";
+import { removeStoredFilesForIdea } from "@/lib/services/content-attachment-service";
 import {
   assigneeIdsSchema,
   createContentIdeaSchema,
@@ -253,14 +253,15 @@ export async function attachCardPreviews<T extends IdeaWithEmbeds>(supabase: Sup
     const withThumb = drafts[drafts.length - 1]?.find(hasThumb) ?? sorted.find(hasThumb);
     if (withThumb?.thumb_path) firstThumb.set(index, { path: withThumb.thumb_path, kind: withThumb.kind as "image" | "pdf" });
   });
-  const signed = await signPaths(supabase, [...firstThumb.values()].map((thumb) => thumb.path));
+  // Served from the app at a fixed address (see /api/content-board/thumb) so browsers keep them.
+  const thumbUrl = (path: string) => `${BASE_PATH}/api/content-board/thumb/${path.split("/").map(encodeURIComponent).join("/")}`;
 
   return ideas.map((idea, index) => {
     const attachments = idea.attachments ?? [];
     const points = idea.review_points ?? [];
     const thumb = firstThumb.get(index);
     const thumbnail: CardThumbnail | null = thumb
-      ? { kind: thumb.kind, url: signed.get(thumb.path) ?? null }
+      ? { kind: thumb.kind, url: thumbUrl(thumb.path) }
       : attachments.some((item) => item.kind === "pdf")
         ? { kind: "pdf", url: null }
         : attachments.some((item) => item.kind === "image")

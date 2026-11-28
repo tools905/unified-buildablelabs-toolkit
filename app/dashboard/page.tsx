@@ -65,7 +65,7 @@ function ToolGrid({ tools }: { tools: ToolkitTool[] }) {
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {tools.map((tool) =>
         tool.enabled ? (
-          <Link key={tool.slug} href={`/tools/${tool.slug}`} prefetch className="group block">
+          <Link key={tool.slug} href={`/tools/${tool.slug}`} className="group block">
             <Card className="card-hover-effect flex h-full items-start gap-4 p-5">
               <ToolCardBody tool={tool} />
             </Card>
