@@ -18,21 +18,54 @@ import {
 } from "@/app/tools/talent-bank/actions";
 import { safeAction } from "@/lib/utils/safe-action";
 
+// Wrapped at call time (not when the file loads), so load order between modules can't matter.
 // Browser-side versions of these saves: a save that fails on the way comes back as { ok: false, error }
 // instead of crashing the page. See lib/utils/safe-action.ts.
-export const createCandidateAction = safeAction(server_createCandidateAction, "talent-bank/createCandidateAction");
-export const updateCandidateAction = safeAction(server_updateCandidateAction, "talent-bank/updateCandidateAction");
-export const setShelfAction = safeAction(server_setShelfAction, "talent-bank/setShelfAction");
-export const deleteCandidateAction = safeAction(server_deleteCandidateAction, "talent-bank/deleteCandidateAction");
-export const addFilesAction = safeAction(server_addFilesAction, "talent-bank/addFilesAction");
-export const removeFileAction = safeAction(server_removeFileAction, "talent-bank/removeFileAction");
-export const fileLinkAction = safeAction(server_fileLinkAction, "talent-bank/fileLinkAction");
-export const readResumeAction = safeAction(server_readResumeAction, "talent-bank/readResumeAction");
-export const discardUploadsAction = safeAction(server_discardUploadsAction, "talent-bank/discardUploadsAction");
-export const setFormLinkAction = safeAction(server_setFormLinkAction, "talent-bank/setFormLinkAction");
-export const setFitAction = safeAction(server_setFitAction, "talent-bank/setFitAction");
-export const setSelectedAction = safeAction(server_setSelectedAction, "talent-bank/setSelectedAction");
-export const setHiredAction = safeAction(server_setHiredAction, "talent-bank/setHiredAction");
-export const exportTalentAction = safeAction(server_exportTalentAction, "talent-bank/exportTalentAction");
-export const analyzeImportAction = safeAction(server_analyzeImportAction, "talent-bank/analyzeImportAction");
-export const importCandidatesAction = safeAction(server_importCandidatesAction, "talent-bank/importCandidatesAction");
+export function createCandidateAction(...args: Parameters<typeof server_createCandidateAction>) {
+  return safeAction(server_createCandidateAction, "talent-bank/createCandidateAction")(...args);
+}
+export function updateCandidateAction(...args: Parameters<typeof server_updateCandidateAction>) {
+  return safeAction(server_updateCandidateAction, "talent-bank/updateCandidateAction")(...args);
+}
+export function setShelfAction(...args: Parameters<typeof server_setShelfAction>) {
+  return safeAction(server_setShelfAction, "talent-bank/setShelfAction")(...args);
+}
+export function deleteCandidateAction(...args: Parameters<typeof server_deleteCandidateAction>) {
+  return safeAction(server_deleteCandidateAction, "talent-bank/deleteCandidateAction")(...args);
+}
+export function addFilesAction(...args: Parameters<typeof server_addFilesAction>) {
+  return safeAction(server_addFilesAction, "talent-bank/addFilesAction")(...args);
+}
+export function removeFileAction(...args: Parameters<typeof server_removeFileAction>) {
+  return safeAction(server_removeFileAction, "talent-bank/removeFileAction")(...args);
+}
+export function fileLinkAction(...args: Parameters<typeof server_fileLinkAction>) {
+  return safeAction(server_fileLinkAction, "talent-bank/fileLinkAction")(...args);
+}
+export function readResumeAction(...args: Parameters<typeof server_readResumeAction>) {
+  return safeAction(server_readResumeAction, "talent-bank/readResumeAction")(...args);
+}
+export function discardUploadsAction(...args: Parameters<typeof server_discardUploadsAction>) {
+  return safeAction(server_discardUploadsAction, "talent-bank/discardUploadsAction")(...args);
+}
+export function setFormLinkAction(...args: Parameters<typeof server_setFormLinkAction>) {
+  return safeAction(server_setFormLinkAction, "talent-bank/setFormLinkAction")(...args);
+}
+export function setFitAction(...args: Parameters<typeof server_setFitAction>) {
+  return safeAction(server_setFitAction, "talent-bank/setFitAction")(...args);
+}
+export function setSelectedAction(...args: Parameters<typeof server_setSelectedAction>) {
+  return safeAction(server_setSelectedAction, "talent-bank/setSelectedAction")(...args);
+}
+export function setHiredAction(...args: Parameters<typeof server_setHiredAction>) {
+  return safeAction(server_setHiredAction, "talent-bank/setHiredAction")(...args);
+}
+export function exportTalentAction(...args: Parameters<typeof server_exportTalentAction>) {
+  return safeAction(server_exportTalentAction, "talent-bank/exportTalentAction")(...args);
+}
+export function analyzeImportAction(...args: Parameters<typeof server_analyzeImportAction>) {
+  return safeAction(server_analyzeImportAction, "talent-bank/analyzeImportAction")(...args);
+}
+export function importCandidatesAction(...args: Parameters<typeof server_importCandidatesAction>) {
+  return safeAction(server_importCandidatesAction, "talent-bank/importCandidatesAction")(...args);
+}
