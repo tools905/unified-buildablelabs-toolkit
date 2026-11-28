@@ -74,8 +74,14 @@ export function KanbanBoard({
   const columnsRef = useRef<HTMLDivElement>(null);
 
   // The open card and any dialog on it live in the address, so Back closes them (see useUrlState).
-  const { values, push, pop } = useUrlState(URL_KEYS);
+  const { values, push, pop, clear } = useUrlState(URL_KEYS);
   const panelIdea = ideas.find((idea) => idea.id === values.idea) ?? null;
+  // The address names a card that's gone (deleted here or elsewhere): drop it, so a refresh or Back
+  // doesn't point at nothing.
+  const missingIdea = Boolean(values.idea) && !ideas.some((idea) => idea.id === values.idea);
+  useEffect(() => {
+    if (missingIdea) clear({ idea: null, view: null });
+  }, [missingIdea, clear]);
   const view = panelIdea ? values.view : null;
 
   const filtered = useMemo(() => {

@@ -54,5 +54,11 @@ export function useUrlState(keys: readonly string[]) {
     if (next.href !== window.location.href) window.history.replaceState(null, "", next);
   }, []);
 
-  return { values, push, pop };
+  // Tidies the address without a history step, e.g. when it names a card that no longer exists.
+  const clear = useCallback((patch: Patch) => {
+    const next = urlWith(patch);
+    if (next.href !== window.location.href) window.history.replaceState(null, "", next);
+  }, []);
+
+  return { values, push, pop, clear };
 }

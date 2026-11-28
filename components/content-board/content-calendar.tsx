@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   addMonths,
   eachDayOfInterval,
@@ -93,7 +93,7 @@ export function ContentCalendar({
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const { ideas: liveIdeas, moveIdea, setOptimisticStatus, moveError, clearMoveError, scheduleDialog } = useIdeaMoves(ideas);
   // The open idea lives in the address, so the phone's Back button closes it (see useUrlState).
-  const { values, push, pop } = useUrlState(URL_KEYS);
+  const { values, push, pop, clear } = useUrlState(URL_KEYS);
 
   const visibleIdeas = useMemo(
     () => liveIdeas.filter((idea) => matchesPlatform(idea, platformFilter)),
@@ -127,6 +127,12 @@ export function ContentCalendar({
 
   const today = startOfToday();
   const panelIdea = liveIdeas.find((idea) => idea.id === values.idea) ?? null;
+  // The address names a card that's gone (deleted here or elsewhere): drop it, so a refresh or Back
+  // doesn't point at nothing.
+  const missingIdea = Boolean(values.idea) && !liveIdeas.some((idea) => idea.id === values.idea);
+  useEffect(() => {
+    if (missingIdea) clear({ idea: null, view: null });
+  }, [missingIdea, clear]);
   const view = panelIdea ? values.view : null;
   const scheduledThisMonth = days.filter((day) => isSameMonth(day, month)).reduce(
     (total, day) => total + (byDay.get(format(day, "yyyy-MM-dd"))?.length ?? 0),
