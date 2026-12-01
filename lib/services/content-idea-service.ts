@@ -183,12 +183,18 @@ export async function setIdeaAssignees(
 export async function listContentIdeas(
   supabase: SupabaseClient<any>,
   workspaceId: string,
-  filters?: { status?: ContentIdeaStatus; platform?: ContentPlatform; createdBy?: string },
+  filters?: { status?: ContentIdeaStatus; platform?: ContentPlatform; createdBy?: string; postedSince?: string },
 ) {
   let query = supabase
     .from("content_ideas")
     .select(CONTENT_IDEA_SELECT)
     .eq("workspace_id", workspaceId);
+
+  // The Board shows only recent posts in Posted; older ones stay in the database, on the calendar
+  // and in every export.
+  if (filters?.postedSince) {
+    query = query.or(`status.neq.posted,posted_at.gte.${filters.postedSince},posted_at.is.null`);
+  }
 
   if (filters?.status) {
     query = query.eq("status", filters.status);
@@ -204,6 +210,37 @@ export async function listContentIdeas(
   if (error) throw error;
   return data ?? [];
 }
+
+// How long a post stays in the Board's Posted column after it went out.
+export const POSTED_ON_BOARD_DAYS = 15;
+
+export function postedCutoff(now = new Date()) {
+  return new Date(now.getTime() - POSTED_ON_BOARD_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+// Posts that went out before the cutoff: just enough to list and find them.
+export async function listOlderPosted(supabase: SupabaseClient<any>, workspaceId: string, before: string) {
+  const { data, error } = await supabase
+    .from("content_ideas")
+    .select("id, title, platform, platforms, posted_at, scheduled_for, post_url")
+    .eq("workspace_id", workspaceId)
+    .eq("status", "posted")
+    .lt("posted_at", before)
+    .order("posted_at", { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+  return (data ?? []) as OlderPost[];
+}
+
+export type OlderPost = {
+  id: string;
+  title: string;
+  platform: ContentPlatform | null;
+  platforms: ContentPlatform[] | null;
+  posted_at: string;
+  scheduled_for: string | null;
+  post_url: string | null;
+};
 
 type EmbeddedPerson = { full_name: string | null; email: string | null } | { full_name: string | null; email: string | null }[] | null;
 

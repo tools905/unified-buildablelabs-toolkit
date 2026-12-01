@@ -82,13 +82,16 @@ export function ContentCalendar({
   members,
   isAdmin,
   currentUserId,
+  initialMonth,
 }: {
+  initialMonth?: string;
   ideas: ContentIdeaWithRelations[];
   members: ContentMemberOption[];
   isAdmin: boolean;
   currentUserId: string;
 }) {
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  // "?month=2026-09" opens that month (the Board's Older posts list links here).
+  const [month, setMonth] = useState(() => (initialMonth ? startOfMonth(new Date(`${initialMonth}-01T00:00:00`)) : startOfMonth(new Date())));
   const [platformFilter, setPlatformFilter] = useState("");
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const { ideas: liveIdeas, moveIdea, setOptimisticStatus, moveError, clearMoveError, scheduleDialog } = useIdeaMoves(ideas);

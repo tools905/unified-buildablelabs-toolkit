@@ -39,9 +39,9 @@ function PageTabs({ sheet }: { sheet: boolean }) {
   );
 }
 
-export default async function ContentCalendarPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function ContentCalendarPage({ searchParams }: { searchParams: Promise<{ view?: string; month?: string }> }) {
   await requireEnabledTool("content-board");
-  const { view } = await searchParams;
+  const { view, month } = await searchParams;
   const sheet = view === "sheet";
   const { supabase, user } = await requireUser(sheet ? "/tools/content-board/calendar?view=sheet" : "/tools/content-board/calendar");
   const workspace = await requireDefaultWorkspace(supabase, user.id);
@@ -76,7 +76,7 @@ export default async function ContentCalendarPage({ searchParams }: { searchPara
         description="Every post with a posting day, plus shortlisted posts still waiting for one."
       />
       <PageTabs sheet={false} />
-      <ContentCalendar ideas={ideas} members={toMemberOptions(members)} isAdmin={admin} currentUserId={user.id} />
+      <ContentCalendar initialMonth={month && /^\d{4}-\d{2}$/.test(month) ? month : undefined} ideas={ideas} members={toMemberOptions(members)} isAdmin={admin} currentUserId={user.id} />
     </>
   );
 }

@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { KanbanBoard } from "@/components/content-board/kanban-board";
 import { requireUser } from "@/lib/auth/require-user";
 import { getWorkspaceMembers, isWorkspaceAdmin } from "@/lib/services/workspace-service";
-import { attachCardPreviews, listContentIdeas } from "@/lib/services/content-idea-service";
+import { attachCardPreviews, listContentIdeas, listOlderPosted, postedCutoff } from "@/lib/services/content-idea-service";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 import { toMemberOptions } from "@/lib/utils/content-board";
@@ -14,8 +14,10 @@ export default async function ContentBoardPage() {
   const { supabase, user } = await requireUser("/tools/content-board");
   const workspace = await requireDefaultWorkspace(supabase, user.id);
 
-  const [rawIdeas, members, admin] = await Promise.all([
-    listContentIdeas(supabase, workspace.id),
+  const cutoff = postedCutoff();
+  const [rawIdeas, olderPosts, members, admin] = await Promise.all([
+    listContentIdeas(supabase, workspace.id, { postedSince: cutoff }),
+    listOlderPosted(supabase, workspace.id, cutoff),
     getWorkspaceMembers(supabase, workspace.id),
     isWorkspaceAdmin(workspace.id, user.id, supabase),
   ]);
@@ -30,7 +32,7 @@ export default async function ContentBoardPage() {
         title="Board"
         description="Plan social content from idea to posted, across every platform."
       />
-      <KanbanBoard initialIdeas={ideas} members={memberOptions} currentUserId={user.id} isAdmin={admin} />
+      <KanbanBoard initialIdeas={ideas} olderPosts={olderPosts} members={memberOptions} currentUserId={user.id} isAdmin={admin} />
     </>
   );
 }

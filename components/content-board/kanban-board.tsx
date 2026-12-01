@@ -12,6 +12,8 @@ import { restoreIdeaAction } from "@/components/content-board/board-actions";
 import { IdeaCard } from "@/components/content-board/idea-card";
 import { IdeaDetail } from "@/components/content-board/idea-detail";
 import { IdeaPanel } from "@/components/content-board/idea-panel";
+import { OlderPostsLink } from "@/components/content-board/older-posts-dialog";
+import type { OlderPost } from "@/lib/services/content-idea-service";
 import { useIdeaMoves } from "@/components/content-board/use-idea-moves";
 import { useUrlState } from "@/components/dashboard/use-url-state";
 import {
@@ -37,11 +39,13 @@ const BOARD_COLUMNS: { status: ContentIdeaStatus; label: string }[] = [
 
 export function KanbanBoard({
   initialIdeas,
+  olderPosts = [],
   members,
   currentUserId,
   isAdmin,
 }: {
   initialIdeas: ContentIdeaWithRelations[];
+  olderPosts?: OlderPost[];
   members: ContentMemberOption[];
   currentUserId: string;
   isAdmin: boolean;
@@ -294,6 +298,7 @@ export function KanbanBoard({
                     {column.status === "discarded" ? "Nothing discarded. Discard an idea from its ⋮ menu." : "No ideas"}
                   </p>
                 ) : null}
+                {column.status === "posted" ? <OlderPostsLink posts={olderPosts} /> : null}
               </div>
             </div>
           );
