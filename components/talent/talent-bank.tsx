@@ -338,6 +338,7 @@ export function TalentBank({
           templates={templates}
           mailAccount={mailAccount}
           gmailConnected={Boolean(gmail.email)}
+          gmailDrafts={gmail.drafts}
           onEditTemplates={() => setDialog("emails")}
           onClose={() => setOpenId(null)}
         />

@@ -5,13 +5,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAppLink } from "@/lib/utils/app-url";
 import { mailWindowStart } from "@/lib/utils/talent-journey";
 
-// Talent Bank's Gmail tracking (read-only). One Gmail per workspace (Aditi's) is connected with Google
-// sign-in; the tool then finds mail to and from each candidate's address for this month and the two
-// before, and stores the subject, a short preview, who and when. It never stores full emails, and it
-// never sends: emails are written in Gmail itself (the tool only opens a filled-in draft).
+// Talent Bank's Gmail tracking. One Gmail per workspace (Aditi's) is connected with Google sign-in; the
+// tool then finds mail to and from each candidate's address for this month and the two before, and
+// stores the subject, a short preview, who and when. It never stores full emails and never sends: it
+// can put a ready draft in Gmail (a reply inside the candidate's thread for follow-ups), which a person
+// reviews and sends from Gmail.
 // Setup: docs/GMAIL_SETUP.md (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on Vercel).
 
-const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+const READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+const DRAFT_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
+const SCOPE = `${READ_SCOPE} ${DRAFT_SCOPE}`;
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 // Opening a candidate looks Gmail up again only if it's been this long.
 const RESYNC_MS = 2 * 60 * 1000;
@@ -60,7 +63,7 @@ async function tokenRequest(body: Record<string, string>) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? "", client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "", ...body }),
   });
-  const json = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string };
+  const json = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string; error_description?: string };
   if (!response.ok || !json.access_token) throw new Error(json.error_description || json.error || "Google didn't accept the sign-in.");
   return json;
 }
@@ -80,6 +83,7 @@ export async function connectGmail(admin: SupabaseClient<any>, input: { workspac
     workspace_id: input.workspaceId,
     email: profile.emailAddress.toLowerCase(),
     refresh_token_enc: sealToken(tokens.refresh_token),
+    scopes: tokens.scope ?? "",
     connected_by: input.userId,
     connected_at: new Date().toISOString(),
     last_error: null,
@@ -235,4 +239,88 @@ export async function syncCandidateMail(admin: SupabaseClient<any>, workspaceId:
   }
   await admin.from("talent_gmail").update({ last_synced_at: new Date().toISOString(), last_error: null }).eq("workspace_id", workspaceId);
   return { synced };
+}
+
+// ---- Drafts ----
+
+async function gmailPost<T>(accessToken: string, path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${GMAIL}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Gmail answered ${response.status}`);
+  return (await response.json()) as T;
+}
+
+// Header text with anything beyond plain ASCII (e.g. "|" is fine, an emoji isn't) encoded for email.
+function headerText(text: string) {
+  return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
+}
+
+// Template text to email HTML: line breaks kept, **bold** made bold, everything else as written.
+export function emailHtml(text: string) {
+  const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div dir="ltr">${escaped.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\r?\n/g, "<br>")}</div>`;
+}
+
+export type DraftResult = { url: string; threaded: boolean };
+
+// Puts a ready email in the connected Gmail's drafts. With `reply`, it goes inside the latest thread
+// with the candidate (same subject, marked as a reply), so the conversation stays in one place.
+// Returns null when Gmail isn't connected with draft permission (the caller opens a plain draft link).
+export async function createCandidateDraft(
+  admin: SupabaseClient<any>,
+  input: { workspaceId: string; candidateId: string; to: string; cc: string[]; bcc: string[]; subject: string; text: string; reply: boolean },
+): Promise<DraftResult | null> {
+  if (!isGmailConfigured()) return null;
+  const { data: connection } = await admin.from("talent_gmail").select("workspace_id, email, refresh_token_enc, scopes").eq("workspace_id", input.workspaceId).maybeSingle();
+  if (!connection || !String(connection.scopes ?? "").includes(DRAFT_SCOPE)) return null;
+  const accessToken = await accessFor(admin, connection as Connection);
+
+  let threadId: string | null = null;
+  let subject = input.subject;
+  const extra: string[] = [];
+  if (input.reply) {
+    // The newest email with them decides the thread; make sure it's known first.
+    await syncOne(admin, connection as Connection, accessToken, { id: input.candidateId, email: input.to }).catch(() => undefined);
+    const { data: latest } = await admin
+      .from("talent_emails")
+      .select("gmail_id, thread_id")
+      .eq("candidate_id", input.candidateId)
+      .order("sent_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latest) {
+      const message = await gmailGet<GmailMessage>(accessToken, `/messages/${latest.gmail_id}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject`);
+      const messageId = header(message, "message-id");
+      const references = header(message, "references");
+      const original = header(message, "subject");
+      threadId = message.threadId;
+      subject = /^re:/i.test(original) ? original : `Re: ${original}`;
+      if (messageId) extra.push(`In-Reply-To: ${messageId}`, `References: ${[references, messageId].filter(Boolean).join(" ")}`);
+    }
+  }
+
+  const mime = [
+    `From: ${connection.email}`,
+    `To: ${input.to}`,
+    input.cc.length ? `Cc: ${input.cc.join(", ")}` : "",
+    input.bcc.length ? `Bcc: ${input.bcc.join(", ")}` : "",
+    `Subject: ${headerText(subject)}`,
+    ...extra,
+    "MIME-Version: 1.0",
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(emailHtml(input.text), "utf8").toString("base64"),
+  ]
+    .filter((line, index, all) => line !== "" || index === all.length - 2)
+    .join("\r\n");
+  const raw = Buffer.from(mime, "utf8").toString("base64url");
+  const draft = await gmailPost<{ id: string; message: { id: string; threadId: string } }>(accessToken, "/drafts", { message: { raw, ...(threadId ? { threadId } : {}) } });
+  const account = encodeURIComponent(connection.email);
+  return threadId
+    ? { url: `https://mail.google.com/mail/u/${account}/#all/${draft.message.threadId}`, threaded: true }
+    : { url: `https://mail.google.com/mail/u/${account}/#drafts?compose=${draft.message.id}`, threaded: false };
 }

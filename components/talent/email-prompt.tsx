@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import { ExternalLink, Mail, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { finishEmailTaskAction } from "@/lib/client-actions/talent-bank";
+import { finishEmailTaskAction, prepareEmailAction } from "@/lib/client-actions/talent-bank";
 import type { EmailTemplate } from "@/lib/services/talent-journey-service";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import type { FitRole } from "@/lib/utils/talent";
-import { fillTemplate, gmailComposeUrl, pickTemplate, TEMPLATE_LABELS, TEMPLATE_ROLES, type TemplateKey } from "@/lib/utils/talent-journey";
+import { fillTemplate, pickTemplate, TEMPLATE_LABELS, TEMPLATE_ROLES, type TemplateKey } from "@/lib/utils/talent-journey";
 
 // The email a decision calls for: optional work. It shows who it goes to, who's copied and how it
 // reads, and "Open in Gmail" opens it fully written as a Gmail draft, ready to send. "Skip" says it
@@ -16,7 +16,7 @@ export function EmailPrompt({
   templateKey,
   templates,
   candidate,
-  account,
+  drafts,
   taskId,
   onClose,
   onFinished,
@@ -25,7 +25,8 @@ export function EmailPrompt({
   templateKey: TemplateKey;
   templates: EmailTemplate[];
   candidate: TalentCandidate;
-  account: string | null;
+  // Gmail is connected with draft permission: follow-ups go in as replies in their thread.
+  drafts: boolean;
   taskId: string | null;
   onClose: () => void;
   onFinished: () => void;
@@ -34,6 +35,8 @@ export function EmailPrompt({
   // Without a role fit, the team can pick which role's version to send.
   const [fit, setFit] = useState<FitRole | null>(candidate.fit_role);
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const reply = drafts && templateKey !== "assessment";
   const template = pickTemplate(templates, templateKey, fit);
   const roleVersions = TEMPLATE_ROLES.filter((role) => role.key !== "any" && templates.some((item) => item.key === templateKey && item.fit_role === role.key && (item.subject.trim() || item.body.trim())));
   const person = { ...candidate, fit_role: fit };
@@ -49,8 +52,21 @@ export function EmailPrompt({
     });
 
   function open() {
-    window.open(gmailComposeUrl({ account, to: candidate.email ?? "", cc: template?.cc ?? [], bcc: template?.bcc ?? [], subject, body }), "_blank", "noopener");
-    finish("opened");
+    setError(null);
+    // Opened straight away (so it isn't blocked as a pop-up), then pointed at Gmail once it's ready.
+    const tab = window.open("about:blank", "_blank");
+    startTransition(async () => {
+      const result = await prepareEmailAction(candidate.id, templateKey, fit);
+      if (!result.ok) {
+        tab?.close();
+        return setError(result.error);
+      }
+      if (tab) tab.location.href = result.url;
+      else window.location.assign(result.url);
+      if (taskId) await finishEmailTaskAction(taskId, "opened");
+      onFinished();
+      onClose();
+    });
   }
 
   return (
@@ -105,7 +121,17 @@ export function EmailPrompt({
               ) : null}
             </dl>
             <p className="border-b border-border px-3 py-2 font-medium">{subject || "(no subject)"}</p>
-            <p className="max-h-56 overflow-y-auto whitespace-pre-wrap px-3 py-2 text-xs leading-relaxed text-muted-foreground">{body}</p>
+            <p className="max-h-56 overflow-y-auto whitespace-pre-wrap px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+              {body.split(/(\*\*.+?\*\*)/g).map((part, index) =>
+                /^\*\*.+\*\*$/.test(part) ? (
+                  <strong key={index} className="text-foreground">
+                    {part.slice(2, -2)}
+                  </strong>
+                ) : (
+                  part
+                ),
+              )}
+            </p>
           </div>
         ) : (
           <p className="mx-4 border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
@@ -117,6 +143,14 @@ export function EmailPrompt({
           </p>
         )}
 
+        <p className="px-4 pt-3 text-[11px] text-muted-foreground">
+          {reply
+            ? "Goes in as a reply inside your latest email thread with them, saved as a Gmail draft. Check it and press Send."
+            : drafts
+              ? "Saved as a Gmail draft, formatting included. Check it and press Send."
+              : "Opens as a new Gmail email, filled in. Connect Gmail in Emails to reply inside their thread instead."}
+        </p>
+        {error ? <p className="px-4 pt-2 text-xs text-destructive">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-2 p-4">
           {taskId ? (
             <Button type="button" variant="ghost" disabled={pending} onClick={() => finish("skipped")} className="mr-auto text-muted-foreground">
@@ -127,7 +161,7 @@ export function EmailPrompt({
             Later
           </Button>
           <Button type="button" onClick={open} disabled={pending} className="gap-1.5">
-            Open in Gmail
+            {pending ? "Preparing…" : reply ? "Reply in Gmail" : "Open in Gmail"}
             <ExternalLink className="h-3.5 w-3.5" />
           </Button>
         </div>

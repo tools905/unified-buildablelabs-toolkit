@@ -37,3 +37,7 @@ with check (public.is_workspace_admin(workspace_id, auth.uid()));
 -- alter table public.talent_email_templates drop constraint talent_email_templates_pkey;
 -- alter table public.talent_email_templates add primary key (workspace_id, key);
 -- alter table public.talent_email_templates drop column fit_role;
+
+-- Which Google permissions the connected Gmail granted (read, and drafts for replies in a thread).
+alter table public.talent_gmail add column if not exists scopes text not null default '';
+grant select (scopes) on public.talent_gmail to authenticated;

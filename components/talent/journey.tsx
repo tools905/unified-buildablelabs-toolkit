@@ -69,6 +69,7 @@ export function CandidateJourney({
   templates,
   gmailAccount,
   gmailConnected,
+  gmailDrafts,
   preset,
   onPresetUsed,
   onEditTemplates,
@@ -77,6 +78,7 @@ export function CandidateJourney({
   templates: EmailTemplate[];
   gmailAccount: string | null;
   gmailConnected: boolean;
+  gmailDrafts: boolean;
   preset: Verdict | null;
   onPresetUsed: () => void;
   onEditTemplates: () => void;
@@ -434,7 +436,7 @@ export function CandidateJourney({
           templateKey={email.key}
           templates={templates}
           candidate={candidate}
-          account={gmailAccount}
+          drafts={gmailDrafts}
           taskId={email.taskId}
           onClose={() => setEmailState(null)}
           onFinished={() => void load()}

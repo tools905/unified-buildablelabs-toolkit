@@ -14,7 +14,10 @@ import {
   type TemplateRole,
   type Verdict,
 } from "@/lib/utils/talent-journey";
-import type { TalentShelf } from "@/lib/utils/talent";
+import type { FitRole, TalentShelf } from "@/lib/utils/talent";
+import { createCandidateDraft } from "@/lib/services/talent-gmail-service";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fillTemplate, gmailComposeUrl, pickTemplate } from "@/lib/utils/talent-journey";
 
 // Talent Bank journey (see migration 072): decisions with notes, the rounds of someone In process, and
 // the ready-made emails. Admin screens call this with the signed-in client, so the admin-only rules
@@ -289,6 +292,48 @@ export async function saveTemplate(
 }
 
 export async function getGmailStatus(supabase: SupabaseClient<any>, workspaceId: string) {
-  const { data } = await supabase.from("talent_gmail").select("email, connected_at, last_synced_at, last_error").eq("workspace_id", workspaceId).maybeSingle();
-  return (data ?? null) as { email: string; connected_at: string; last_synced_at: string | null; last_error: string | null } | null;
+  const { data } = await supabase.from("talent_gmail").select("email, connected_at, last_synced_at, last_error, scopes").eq("workspace_id", workspaceId).maybeSingle();
+  return (data ?? null) as { email: string; connected_at: string; last_synced_at: string | null; last_error: string | null; scopes: string } | null;
+}
+
+// Gets the email for a step ready in Gmail: the version for their role fit, filled in. When Gmail is
+// connected with draft permission it becomes a draft there (a reply in their latest thread for every
+// email after the Assessment one, with **bold** kept); otherwise a filled-in new-email link.
+export async function prepareEmail(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; candidateId: string; key: TemplateKey; fit: FitRole | null; account: string | null },
+): Promise<{ url: string; mode: "draft" | "reply" | "link" }> {
+  const { data: candidate, error } = await supabase
+    .from("talent_candidates")
+    .select("full_name, email, role, reference_code, fit_role, fit_role_other")
+    .eq("id", input.candidateId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!candidate?.email) throw new Error("Add their email address first.");
+  const templates = await listTemplates(supabase, input.workspaceId);
+  const fit = (input.fit ?? candidate.fit_role ?? null) as FitRole | null;
+  const template = pickTemplate(templates, input.key, fit);
+  const person = { ...candidate, fit_role: fit };
+  const subject = template ? fillTemplate(template.subject, person) : "";
+  const text = template ? fillTemplate(template.body, person) : "";
+  const cc = template?.cc ?? [];
+  const bcc = template?.bcc ?? [];
+  try {
+    const draft = await createCandidateDraft(createAdminClient(), {
+      workspaceId: input.workspaceId,
+      candidateId: input.candidateId,
+      to: candidate.email,
+      cc,
+      bcc,
+      subject,
+      text,
+      reply: input.key !== "assessment",
+    });
+    if (draft) return { url: draft.url, mode: draft.threaded ? "reply" : "draft" };
+  } catch (draftError) {
+    console.error("gmail draft failed, opening a plain draft instead", draftError);
+  }
+  const plain = text.replace(/\*\*(.+?)\*\*/g, "$1");
+  return { url: gmailComposeUrl({ account: input.account, to: candidate.email, cc, bcc, subject, body: plain }), mode: "link" };
 }

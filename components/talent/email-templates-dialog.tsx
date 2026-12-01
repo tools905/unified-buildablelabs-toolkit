@@ -9,7 +9,7 @@ import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
 import { PLACEHOLDERS, TEMPLATE_ROLES, TEMPLATES, type TemplateKey, type TemplateRole } from "@/lib/utils/talent-journey";
 
-export type GmailStatus = { configured: boolean; email: string | null; lastSyncedAt: string | null; error: string | null; redirectUri: string };
+export type GmailStatus = { configured: boolean; email: string | null; lastSyncedAt: string | null; error: string | null; redirectUri: string; drafts: boolean };
 
 // The ready-made candidate emails (each with its own CC/BCC) and the Gmail connection that tracks mail
 // with candidates.
@@ -76,7 +76,8 @@ export function EmailTemplatesDialog({
               Candidate emails
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Each one is offered after the decision it goes with, and opens in Gmail fully written. Gmail drafts are plain text, so add bold or links in Gmail if needed.
+              Each one is offered after the decision it goes with, and opens in Gmail fully written. Every email after the Assessment one goes in as a reply in their thread.
+              Put **double stars** around words to make them bold.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 grid h-8 w-8 place-items-center hover:bg-muted">
@@ -213,11 +214,18 @@ function GmailBox({ gmail }: { gmail: GmailStatus }) {
               {gmail.lastSyncedAt ? ` Last checked ${new Date(gmail.lastSyncedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.` : ""}
             </p>
             {gmail.error ? <p className="text-amber-300">{gmail.error}</p> : null}
+            {!gmail.drafts ? (
+              <p className="text-amber-300">
+                Connected before replies-in-thread existed: disconnect and connect again to allow drafts.
+              </p>
+            ) : null}
           </>
         ) : (
           <>
             <p className="text-foreground">Connect your Gmail</p>
-            <p className="text-muted-foreground">Read-only: the tool sees mail to and from candidates, never sends anything.</p>
+            <p className="text-muted-foreground">
+              The tool reads mail with candidates and puts ready drafts (replies inside their thread) in your Gmail. It never sends: you do, from Gmail.
+            </p>
           </>
         )}
         {error ? <p className="text-destructive">{error}</p> : null}

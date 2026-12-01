@@ -26,6 +26,7 @@ export function CandidatePanel({
   templates,
   mailAccount,
   gmailConnected,
+  gmailDrafts,
   onEditTemplates,
   onClose,
 }: {
@@ -34,6 +35,7 @@ export function CandidatePanel({
   templates: EmailTemplate[];
   mailAccount: string | null;
   gmailConnected: boolean;
+  gmailDrafts: boolean;
   onEditTemplates: () => void;
   onClose: () => void;
 }) {
@@ -180,6 +182,7 @@ export function CandidatePanel({
             templates={templates}
             gmailAccount={mailAccount}
             gmailConnected={gmailConnected}
+            gmailDrafts={gmailDrafts}
             preset={preset}
             onPresetUsed={clearPreset}
             onEditTemplates={onEditTemplates}

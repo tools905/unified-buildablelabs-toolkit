@@ -12,6 +12,7 @@ import { disconnectGmail } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TemplateKey, TemplateRole, Verdict } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
+import { getGmailStatus } from "@/lib/services/talent-journey-service";
 import type { CandidateInput } from "@/lib/validation/talent-schema";
 
 type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -162,4 +163,12 @@ export async function disconnectGmailAction() {
 
 export async function finishEmailTaskAction(taskId: string, status: "opened" | "skipped") {
   return run(({ supabase, user }) => journey.finishEmailTask(supabase, { taskId, userId: user.id, status }));
+}
+
+// The email for a step, ready in Gmail (see prepareEmail): returns the Gmail address to open.
+export async function prepareEmailAction(candidateId: string, key: TemplateKey, fit: FitRole | null) {
+  return run(async ({ supabase, user, workspace }) => {
+    const gmail = await getGmailStatus(supabase, workspace.id);
+    return journey.prepareEmail(supabase, { workspaceId: workspace.id, candidateId, key, fit, account: gmail?.email ?? user.email ?? null });
+  });
 }

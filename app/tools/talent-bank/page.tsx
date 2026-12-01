@@ -44,7 +44,7 @@ export default async function TalentBankPage() {
         formLink={link}
         applyBase={getAppLink("/apply/")}
         templates={templates}
-        gmail={{ configured: isGmailConfigured(), email: gmail?.email ?? null, lastSyncedAt: gmail?.last_synced_at ?? null, error: gmail?.last_error ?? null, redirectUri: gmailRedirectUri() }}
+        gmail={{ configured: isGmailConfigured(), email: gmail?.email ?? null, lastSyncedAt: gmail?.last_synced_at ?? null, error: gmail?.last_error ?? null, redirectUri: gmailRedirectUri(), drafts: Boolean(gmail?.scopes?.includes("gmail.compose")) }}
         mailAccount={gmail?.email ?? user.email ?? null}
       />
     </>

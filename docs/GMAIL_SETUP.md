@@ -3,8 +3,11 @@
 About 10 minutes. Do it signed in to Google as **aditi@buildablelabs.com**. Because the app is marked
 *Internal*, only @buildablelabs.com accounts can use it and Google doesn't need to review it.
 
-What it allows: Talent Bank can **read** mail to and from candidates (this month and the two before) and
-show it on each candidate's journey. It can't send, delete or change anything in Gmail.
+What it allows: Talent Bank **reads** mail to and from candidates (this month and the two before) and
+shows it on each candidate's journey, and it **puts ready drafts** in your Gmail: the follow-up emails go
+in as replies inside the candidate's thread. You send them yourself from Gmail. The tool never sends or
+deletes anything (Google's name for the draft permission is "manage drafts and send emails"; the tool
+only uses the drafts part).
 
 ## 1. Make a Google Cloud project
 
@@ -23,8 +26,8 @@ show it on each candidate's journey. It can't send, delete or change anything in
 2. App name: `BuildableLabs Team Connect`. User support email: aditi@buildablelabs.com. **Next**.
 3. Audience: **Internal**. **Next**.
 4. Contact email: aditi@buildablelabs.com. **Next**, tick the agreement, **Create**.
-5. Go to **Data Access** → **Add or remove scopes**. Search for `gmail.readonly`, tick
-   `.../auth/gmail.readonly`, then **Update** → **Save**.
+5. Go to **Data Access** → **Add or remove scopes**. Search for `gmail`, tick
+   `.../auth/gmail.readonly` and `.../auth/gmail.compose`, then **Update** → **Save**.
 
 ## 4. Create the sign-in client
 
