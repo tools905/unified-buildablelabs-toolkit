@@ -18,7 +18,7 @@ import type { TalentCandidate } from "@/lib/services/talent-service";
 import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";
 
-type View = { kind: "shelf"; shelf: Exclude<TalentShelf, "hired"> } | { kind: "selected" } | { kind: "hired" };
+type View = { kind: "shelf"; shelf: Exclude<TalentShelf, "hired"> } | { kind: "selected" } | { kind: "hired" } | { kind: "emails" };
 const VIEW_KEY = "tc-talent-layout";
 const shortDay = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const cameFrom = (candidate: TalentCandidate) => (candidate.added_via === "form" ? "Applied" : candidate.added_via === "import" ? "Imported" : "Added");
@@ -77,7 +77,7 @@ export function TalentBank({
   };
 
   const counts = useMemo(() => {
-    const result: Record<string, number> = { selected: candidates.filter((c) => c.selected).length };
+    const result: Record<string, number> = { selected: candidates.filter((c) => c.selected).length, emails: candidates.filter((c) => c.email && c.email_tasks.length).length };
     for (const shelf of [...SHELVES.map((item) => item.key), "hired"]) result[shelf] = candidates.filter((c) => c.shelf === shelf).length;
     return result;
   }, [candidates]);
@@ -86,7 +86,7 @@ export function TalentBank({
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return candidates
-      .filter((c) => (words.length ? true : view.kind === "selected" ? c.selected : view.kind === "hired" ? c.shelf === "hired" : c.shelf === view.shelf))
+      .filter((c) => (words.length ? true : view.kind === "selected" ? c.selected : view.kind === "hired" ? c.shelf === "hired" : view.kind === "emails" ? Boolean(c.email && c.email_tasks.length) : c.shelf === view.shelf))
       .filter((c) => (!fit ? true : fit === "unset" ? !c.fit_role : c.fit_role === fit))
       .filter((c) => {
         const haystack = [c.full_name, c.role, c.location, c.email, c.source, c.notes, fitLabel(c.fit_role, c.fit_role_other)].join(" ").toLowerCase();
@@ -141,6 +141,12 @@ export function TalentBank({
           <Star className={cn("h-3.5 w-3.5", counts.selected ? "fill-amber-400 text-amber-400" : "")} />
           Selected <span className="tabular-nums text-muted-foreground">{counts.selected}</span>
         </button>
+        {counts.emails || view.kind === "emails" ? (
+          <button type="button" aria-pressed={view.kind === "emails"} onClick={() => setView(view.kind === "emails" ? { kind: "shelf", shelf: "new" } : { kind: "emails" })} className={pill(view.kind === "emails")}>
+            <Mail className="h-3.5 w-3.5 text-primary-hover" />
+            Emails to send <span className="tabular-nums text-muted-foreground">{counts.emails}</span>
+          </button>
+        ) : null}
         <button type="button" aria-pressed={view.kind === "hired"} onClick={() => setView(view.kind === "hired" ? { kind: "shelf", shelf: "new" } : { kind: "hired" })} className={pill(view.kind === "hired")}>
           <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
           Hired <span className="tabular-nums text-muted-foreground">{counts.hired}</span>
@@ -206,13 +212,13 @@ export function TalentBank({
       <p className="mt-4 text-xs text-muted-foreground">
         {searching
           ? `${shown.length} found across everyone`
-          : `${shown.length} ${shown.length === 1 ? "person" : "people"} · ${view.kind === "selected" ? "Selected, on any shelf" : view.kind === "hired" ? "Hired" : SHELF_LABELS[view.shelf]}${fit ? " · filtered by role fit" : ""}`}
+          : `${shown.length} ${shown.length === 1 ? "person" : "people"} · ${view.kind === "selected" ? "Selected, on any shelf" : view.kind === "hired" ? "Hired" : view.kind === "emails" ? "Emails to send (optional)" : SHELF_LABELS[view.shelf]}${fit ? " · filtered by role fit" : ""}`}
       </p>
 
       {shown.length === 0 ? (
         <div className="mt-3 grid place-items-center border border-dashed border-border px-6 py-14 text-center">
           <Sparkles className="h-7 w-7 text-quiet" />
-          <p className="mt-3 font-medium">{searching || fit ? "Nobody matches that" : view.kind === "selected" ? "Nobody is selected yet" : view.kind === "hired" ? "Nobody hired yet" : "Nobody here yet"}</p>
+          <p className="mt-3 font-medium">{searching || fit ? "Nobody matches that" : view.kind === "selected" ? "Nobody is selected yet" : view.kind === "hired" ? "Nobody hired yet" : view.kind === "emails" ? "No emails waiting" : "Nobody here yet"}</p>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
             {view.kind === "selected" ? "Selected means they passed the assessment. Select someone from their journey." : "Add someone, import a college's list, or share the application link."}
           </p>
@@ -231,6 +237,7 @@ export function TalentBank({
                       <span className="truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
                       {c.selected ? <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Selected" /> : null}
                       {c.shelf === "hired" ? <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Hired" /> : null}
+                      {c.email && c.email_tasks.length ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary-hover" aria-label="Email to send" /> : null}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
                     {c.shelf === "in_process" && stageLine(c.rounds) ? (
@@ -286,7 +293,10 @@ export function TalentBank({
                   <span className="flex items-center gap-3 pr-6">
                     <Avatar name={c.full_name} />
                     <span className="min-w-0">
-                      <span className="block truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
+                        {c.email && c.email_tasks.length ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary-hover" aria-label="Email to send" /> : null}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
                     </span>
                   </span>

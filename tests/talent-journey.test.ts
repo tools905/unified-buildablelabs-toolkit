@@ -6,6 +6,7 @@ import {
   isSelected,
   mailWindowStart,
   parseAddresses,
+  pickTemplate,
   positionAfter,
   stageLine,
   templateFor,
@@ -73,5 +74,16 @@ describe("talent journey", () => {
     expect(stageLine([round({ status: "passed" }), round({ kind: "tq", label: "Technical & Quality", status: "current" })])).toBe("Technical & Quality");
     expect(isSelected([round({ status: "passed" })])).toBe(true);
     expect(isSelected([round({})])).toBe(false);
+  });
+
+  it("fills [Candidate Name] and the role fit, and picks the version for their role", () => {
+    const person = { full_name: "Avinaba Mazumdar", role: "AI Engineer", reference_code: "X", fit_role: "wildcard" as const, fit_role_other: null };
+    expect(fillTemplate("Hi [Candidate Name] 👋, the {role_fit} role", person)).toBe("Hi Avinaba 👋, the Wildcard Generalist role");
+    const t = (fit_role: any, subject: string) => ({ key: "assessment" as const, fit_role, subject, body: "" });
+    const templates = [t("any", "General"), t("wildcard", "Wildcard"), t("full_stack", "")];
+    expect(pickTemplate(templates, "assessment", "wildcard")?.subject).toBe("Wildcard");
+    expect(pickTemplate(templates, "assessment", "full_stack")?.subject).toBe("General");
+    expect(pickTemplate(templates, "assessment", null)?.subject).toBe("General");
+    expect(pickTemplate(templates, "offer", null)).toBeNull();
   });
 });

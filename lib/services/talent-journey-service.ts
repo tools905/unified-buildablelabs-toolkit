@@ -11,6 +11,7 @@ import {
   type TalentDecision,
   type TalentRound,
   type TemplateKey,
+  type TemplateRole,
   type Verdict,
 } from "@/lib/utils/talent-journey";
 import type { TalentShelf } from "@/lib/utils/talent";
@@ -33,10 +34,11 @@ export type TalentEmail = {
   sent_at: string;
 };
 
-export type EmailTemplate = { key: TemplateKey; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
+export type EmailTemplate = { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
+export type EmailTask = { id: string; key: TemplateKey; status: "pending" | "opened" | "skipped"; created_at: string };
 
 export async function getJourney(supabase: SupabaseClient<any>, candidateId: string) {
-  const [rounds, decisions, emails] = await Promise.all([
+  const [rounds, decisions, emails, tasks] = await Promise.all([
     supabase.from("talent_rounds").select(ROUND_SELECT).eq("candidate_id", candidateId).order("position"),
     supabase
       .from("talent_decisions")
@@ -48,8 +50,9 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
       .select("id, gmail_id, thread_id, direction, subject, snippet, from_address, has_attachments, sent_at")
       .eq("candidate_id", candidateId)
       .order("sent_at"),
+    supabase.from("talent_email_tasks").select("id, key, status, created_at").eq("candidate_id", candidateId).eq("status", "pending").order("created_at"),
   ]);
-  for (const result of [rounds, decisions, emails]) if (result.error) throw result.error;
+  for (const result of [rounds, decisions, emails, tasks]) if (result.error) throw result.error;
   return {
     rounds: (rounds.data ?? []).map((round) => ({ ...round, position: Number(round.position) })) as TalentRound[],
     decisions: (decisions.data ?? []).map((decision) => ({
@@ -57,6 +60,7 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
       decider: Array.isArray(decision.decider) ? decision.decider[0] ?? null : decision.decider,
     })) as TalentDecision[],
     emails: (emails.data ?? []) as TalentEmail[],
+    tasks: (tasks.data ?? []) as EmailTask[],
   };
 }
 
@@ -75,7 +79,7 @@ const nextAfter = (rounds: TalentRound[], round: TalentRound | null) =>
 export async function decide(
   supabase: SupabaseClient<any>,
   input: { workspaceId: string; candidateId: string; userId: string; verdict: Verdict; note: string; rating: number | null },
-): Promise<{ template: TemplateKey | null }> {
+): Promise<{ template: TemplateKey | null; taskId: string | null }> {
   const parsed = decisionSchema.parse({ verdict: input.verdict, note: input.note, rating: input.rating });
   const { data: candidate, error } = await supabase
     .from("talent_candidates")
@@ -182,7 +186,33 @@ export async function decide(
     decided_by: input.userId,
   });
   if (noteError) throw noteError;
-  return { template };
+
+  // The email this decision calls for waits on them as optional work until it's opened or skipped.
+  // Emails for an earlier step that no longer apply (e.g. an invite after they were rejected) go.
+  let taskId: string | null = null;
+  if (parsed.verdict !== "note") {
+    await supabase.from("talent_email_tasks").update({ status: "skipped", done_at: now, done_by: input.userId }).eq("candidate_id", input.candidateId).eq("status", "pending");
+  }
+  if (template) {
+    const { data: task, error: taskError } = await supabase
+      .from("talent_email_tasks")
+      .insert({ candidate_id: input.candidateId, workspace_id: input.workspaceId, key: template, created_by: input.userId })
+      .select("id")
+      .single();
+    if (taskError) throw taskError;
+    taskId = task.id;
+  }
+  return { template, taskId };
+}
+
+// The team opened the email in Gmail, or decided it isn't needed.
+export async function finishEmailTask(supabase: SupabaseClient<any>, input: { taskId: string; userId: string; status: "opened" | "skipped" }) {
+  const { error } = await supabase
+    .from("talent_email_tasks")
+    .update({ status: input.status, done_at: new Date().toISOString(), done_by: input.userId })
+    .eq("id", input.taskId)
+    .eq("status", "pending");
+  if (error) throw error;
 }
 
 // An extra round for this one person, straight after the round they're on (or after the last one).
@@ -225,13 +255,14 @@ export async function markAssessment(supabase: SupabaseClient<any>, roundId: str
 }
 
 export async function listTemplates(supabase: SupabaseClient<any>, workspaceId: string): Promise<EmailTemplate[]> {
-  const { data, error } = await supabase.from("talent_email_templates").select("key, subject, body, cc, bcc, updated_at").eq("workspace_id", workspaceId);
+  const { data, error } = await supabase.from("talent_email_templates").select("key, fit_role, subject, body, cc, bcc, updated_at").eq("workspace_id", workspaceId);
   if (error) throw error;
   return (data ?? []) as EmailTemplate[];
 }
 
 const templateSchema = z.object({
   key: z.enum(["rejected", "assessment", "tq_invite", "final_invite", "offer"]),
+  fitRole: z.enum(["any", "full_stack", "backend_ai", "wildcard", "other"]),
   subject: z.string().trim().max(300, "Keep the subject under 300 characters."),
   body: z.string().max(20000, "That email is too long."),
   cc: z.string(),
@@ -240,12 +271,13 @@ const templateSchema = z.object({
 
 export async function saveTemplate(
   supabase: SupabaseClient<any>,
-  input: { workspaceId: string; userId: string; key: TemplateKey; subject: string; body: string; cc: string; bcc: string },
+  input: { workspaceId: string; userId: string; key: TemplateKey; fitRole: TemplateRole; subject: string; body: string; cc: string; bcc: string },
 ) {
   const parsed = templateSchema.parse(input);
   const { error } = await supabase.from("talent_email_templates").upsert({
     workspace_id: input.workspaceId,
     key: parsed.key,
+    fit_role: parsed.fitRole,
     subject: parsed.subject,
     body: parsed.body,
     cc: parseAddresses(parsed.cc),

@@ -10,7 +10,7 @@ import * as sheets from "@/lib/services/talent-sheet-service";
 import * as journey from "@/lib/services/talent-journey-service";
 import { disconnectGmail } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { TemplateKey, Verdict } from "@/lib/utils/talent-journey";
+import type { TemplateKey, TemplateRole, Verdict } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { CandidateInput } from "@/lib/validation/talent-schema";
 
@@ -152,10 +152,14 @@ export async function markAssessmentAction(roundId: string, step: "sent" | "rece
   return run(({ supabase }) => journey.markAssessment(supabase, roundId, step, on));
 }
 
-export async function saveTemplateAction(input: { key: TemplateKey; subject: string; body: string; cc: string; bcc: string }) {
+export async function saveTemplateAction(input: { key: TemplateKey; fitRole: TemplateRole; subject: string; body: string; cc: string; bcc: string }) {
   return run(({ supabase, user, workspace }) => journey.saveTemplate(supabase, { ...input, workspaceId: workspace.id, userId: user.id }));
 }
 
 export async function disconnectGmailAction() {
   return run(({ workspace }) => disconnectGmail(createAdminClient(), workspace.id));
+}
+
+export async function finishEmailTaskAction(taskId: string, status: "opened" | "skipped") {
+  return run(({ supabase, user }) => journey.finishEmailTask(supabase, { taskId, userId: user.id, status }));
 }

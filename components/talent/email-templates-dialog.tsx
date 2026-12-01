@@ -7,7 +7,7 @@ import { disconnectGmailAction, saveTemplateAction } from "@/lib/client-actions/
 import type { EmailTemplate } from "@/lib/services/talent-journey-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
-import { PLACEHOLDERS, TEMPLATES, type TemplateKey } from "@/lib/utils/talent-journey";
+import { PLACEHOLDERS, TEMPLATE_ROLES, TEMPLATES, type TemplateKey, type TemplateRole } from "@/lib/utils/talent-journey";
 
 export type GmailStatus = { configured: boolean; email: string | null; lastSyncedAt: string | null; error: string | null; redirectUri: string };
 
@@ -25,23 +25,27 @@ export function EmailTemplatesDialog({
   onClose: () => void;
 }) {
   const [active, setActive] = useState<TemplateKey>(initial ?? "assessment");
-  const saved = (key: TemplateKey) => templates.find((template) => template.key === key);
-  const [drafts, setDrafts] = useState(() =>
-    Object.fromEntries(
-      TEMPLATES.map((template) => {
-        const existing = saved(template.key);
-        return [template.key, { subject: existing?.subject ?? "", body: existing?.body ?? "", cc: (existing?.cc ?? []).join(", "), bcc: (existing?.bcc ?? []).join(", ") }];
-      }),
-    ) as Record<TemplateKey, { subject: string; body: string; cc: string; bcc: string }>,
-  );
+  const [role, setRole] = useState<TemplateRole>("any");
+  const id = (key: TemplateKey, fit: TemplateRole) => `${key}:${fit}`;
+  const [drafts, setDrafts] = useState(() => {
+    const all: Record<string, { subject: string; body: string; cc: string; bcc: string }> = {};
+    for (const template of TEMPLATES)
+      for (const fit of TEMPLATE_ROLES) {
+        const existing = templates.find((item) => item.key === template.key && item.fit_role === fit.key);
+        all[id(template.key, fit.key)] = { subject: existing?.subject ?? "", body: existing?.body ?? "", cc: (existing?.cc ?? []).join(", "), bcc: (existing?.bcc ?? []).join(", ") };
+      }
+    return all;
+  });
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const draft = drafts[active];
+  const draft = drafts[id(active, role)];
+  const filled = (key: TemplateKey, fit: TemplateRole) => Boolean(drafts[id(key, fit)].subject.trim() || drafts[id(key, fit)].body.trim());
   const meta = TEMPLATES.find((template) => template.key === active)!;
+  const roleLabel = TEMPLATE_ROLES.find((item) => item.key === role)!.label;
   const field = "w-full border border-border bg-background px-3 py-2 text-base outline-none focus:border-primary-hover sm:text-sm";
 
-  const set = (patch: Partial<typeof draft>) => setDrafts((all) => ({ ...all, [active]: { ...all[active], ...patch } }));
+  const set = (patch: Partial<typeof draft>) => setDrafts((all) => ({ ...all, [id(active, role)]: { ...all[id(active, role)], ...patch } }));
 
   function insert(token: string) {
     const area = bodyRef.current;
@@ -58,8 +62,8 @@ export function EmailTemplatesDialog({
   function save() {
     setMessage(null);
     startTransition(async () => {
-      const result = await saveTemplateAction({ key: active, ...draft });
-      setMessage(result.ok ? { ok: true, text: `${meta.label} email saved.` } : { ok: false, text: result.error });
+      const result = await saveTemplateAction({ key: active, fitRole: role, ...draft });
+      setMessage(result.ok ? { ok: true, text: `${meta.label} email for ${roleLabel} saved.` } : { ok: false, text: result.error });
     });
   }
 
@@ -71,7 +75,9 @@ export function EmailTemplatesDialog({
             <h2 id="templates-title" className="text-base font-semibold">
               Candidate emails
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Each one pops up, filled in, when a decision calls for it. You always review it in Gmail before it goes.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Each one is offered after the decision it goes with, and opens in Gmail fully written. Gmail drafts are plain text, so add bold or links in Gmail if needed.
+            </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 grid h-8 w-8 place-items-center hover:bg-muted">
             <X className="h-4 w-4" />
@@ -84,7 +90,7 @@ export function EmailTemplatesDialog({
           <div className="grid gap-0 sm:grid-cols-[13rem_1fr]">
             <ul className="flex gap-1 overflow-x-auto border-b border-border p-2 sm:flex-col sm:border-b-0 sm:border-r">
               {TEMPLATES.map((template) => {
-                const filled = Boolean(drafts[template.key].subject.trim() || drafts[template.key].body.trim());
+                const count = TEMPLATE_ROLES.filter((fit) => filled(template.key, fit.key)).length;
                 return (
                   <li key={template.key} className="shrink-0">
                     <button
@@ -99,7 +105,14 @@ export function EmailTemplatesDialog({
                       )}
                     >
                       {template.label}
-                      {filled ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-label="Has text" /> : <span className="text-[10px] opacity-70">Empty</span>}
+                      {count ? (
+                        <span className="flex items-center gap-1 text-[10px]">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                          {count}/{TEMPLATE_ROLES.length}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] opacity-70">Empty</span>
+                      )}
                     </button>
                   </li>
                 );
@@ -107,7 +120,28 @@ export function EmailTemplatesDialog({
             </ul>
 
             <div className="space-y-3 p-4">
-              <p className="text-[11px] text-muted-foreground">{meta.when}.</p>
+              <p className="text-[11px] text-muted-foreground">{meta.when}. People with that role fit get its version; everyone else gets &quot;Any role&quot;.</p>
+              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Role fit">
+                {TEMPLATE_ROLES.map((fit) => (
+                  <button
+                    key={fit.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={role === fit.key}
+                    onClick={() => {
+                      setRole(fit.key);
+                      setMessage(null);
+                    }}
+                    className={cn(
+                      "flex items-center gap-1 border px-2 py-1 text-[11px] transition-colors",
+                      role === fit.key ? "border-primary-hover bg-primary/20 text-foreground" : "border-border text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {filled(active, fit.key) ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-label="Has text" /> : null}
+                    {fit.label}
+                  </button>
+                ))}
+              </div>
               <label className="block text-xs text-muted-foreground">
                 Subject
                 <input value={draft.subject} onChange={(event) => set({ subject: event.target.value })} maxLength={300} className={`mt-1 ${field}`} />
@@ -119,7 +153,7 @@ export function EmailTemplatesDialog({
                   value={draft.body}
                   onChange={(event) => set({ body: event.target.value })}
                   rows={11}
-                  placeholder="Paste your email here."
+                  placeholder={`Paste the ${meta.label} email for ${roleLabel} here. Use [Candidate Name] where their name goes.`}
                   className={`mt-1 leading-relaxed ${field}`}
                 />
               </label>
@@ -145,7 +179,7 @@ export function EmailTemplatesDialog({
                 {message ? <p className={cn("text-xs", message.ok ? "text-emerald-300" : "text-destructive")}>{message.text}</p> : null}
                 <Button type="button" onClick={save} disabled={pending}>
                   {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Save {meta.label}
+                  Save {meta.label} · {roleLabel}
                 </Button>
               </div>
             </div>

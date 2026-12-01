@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmailPrompt } from "@/components/talent/email-prompt";
 import { addRoundAction, decideAction, markAssessmentAction, removeRoundAction } from "@/lib/client-actions/talent-bank";
-import type { EmailTemplate, TalentEmail } from "@/lib/services/talent-journey-service";
+import type { EmailTask, EmailTemplate, TalentEmail } from "@/lib/services/talent-journey-service";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
@@ -40,7 +40,7 @@ import {
   type Verdict,
 } from "@/lib/utils/talent-journey";
 
-type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[] };
+type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[] };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -89,7 +89,10 @@ export function CandidateJourney({
   const [rating, setRating] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [email, setEmail] = useState<TemplateKey | null>(null);
+  const [email, setEmailState] = useState<{ key: TemplateKey; taskId: string | null } | null>(null);
+  // Opening an email from anywhere picks up its waiting task, so opening it ticks the task off.
+  const setEmail = (key: TemplateKey, taskId?: string | null) =>
+    setEmailState({ key, taskId: taskId ?? journey?.tasks.find((task) => task.key === key)?.id ?? null });
   const [addingRound, setAddingRound] = useState(false);
   const [roundName, setRoundName] = useState("");
 
@@ -165,7 +168,7 @@ export function CandidateJourney({
       setNote("");
       setRating(null);
       await load();
-      if ("template" in result && result.template && candidate.email) setEmail(result.template);
+      if ("template" in result && result.template && candidate.email) setEmailState({ key: result.template, taskId: result.taskId ?? null });
     });
   }
 
@@ -295,6 +298,24 @@ export function CandidateJourney({
         </div>
       ) : null}
 
+      {/* Emails a decision called for: optional work, until someone opens or skips them. */}
+      {journey?.tasks.length && candidate.email ? (
+        <ul className="space-y-1.5">
+          {journey.tasks.map((task) => (
+            <li key={task.id} className="flex items-center gap-2 border border-dashed border-primary/50 bg-primary/5 px-3 py-2 text-xs">
+              <Mail className="h-3.5 w-3.5 shrink-0 text-primary-hover" />
+              <span className="min-w-0 flex-1">
+                Email to send: <span className="text-foreground">{TEMPLATE_LABELS[task.key]}</span>
+                <span className="text-quiet"> · optional</span>
+              </span>
+              <button type="button" onClick={() => setEmail(task.key, task.id)} className="font-medium text-primary-hover hover:underline">
+                Open
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {/* The trail: decisions with notes, and emails, in the order they happened. */}
       {loadError ? <p className="text-xs text-destructive">{loadError}</p> : null}
       {!journey && !loadError ? (
@@ -410,13 +431,17 @@ export function CandidateJourney({
 
       {email && candidate.email ? (
         <EmailPrompt
-          templateKey={email}
-          template={templates.find((template) => template.key === email) ?? null}
+          templateKey={email.key}
+          templates={templates}
           candidate={candidate}
           account={gmailAccount}
-          title={`${TEMPLATE_LABELS[email]} email`}
-          onClose={() => setEmail(null)}
-          onEditTemplates={onEditTemplates}
+          taskId={email.taskId}
+          onClose={() => setEmailState(null)}
+          onFinished={() => void load()}
+          onEditTemplates={() => {
+            setEmailState(null);
+            onEditTemplates();
+          }}
         />
       ) : null}
     </section>

@@ -2,7 +2,7 @@
 // can be made at each step, which ready-made email goes with each decision, filling an email in, and
 // the Gmail draft link it opens as.
 
-import type { TalentShelf } from "@/lib/utils/talent";
+import { fitLabel, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 
 export type RoundKind = "assessment" | "tq" | "final" | "custom";
 export type RoundStatus = "upcoming" | "current" | "passed" | "failed";
@@ -109,21 +109,43 @@ export function templateFor(verdict: Verdict, enteringRound: RoundKind | null): 
 }
 
 export const PLACEHOLDERS: { token: string; meaning: string }[] = [
-  { token: "{first_name}", meaning: "Their first name" },
+  { token: "[Candidate Name]", meaning: "Their first name" },
   { token: "{full_name}", meaning: "Their full name" },
+  { token: "{role_fit}", meaning: "Their role fit, e.g. Wildcard Generalist" },
   { token: "{role}", meaning: "The role they applied for" },
   { token: "{reference}", meaning: "Their reference, e.g. BL-7F3A2C" },
 ];
 
-export function fillTemplate(text: string, person: { full_name: string; role: string | null; reference_code: string }) {
+type Person = { full_name: string; role: string | null; reference_code: string; fit_role?: FitRole | null; fit_role_other?: string | null };
+
+export function fillTemplate(text: string, person: Person) {
   const first = person.full_name.trim().split(/\s+/)[0] ?? person.full_name;
   const values: Record<string, string> = {
     first_name: first,
     full_name: person.full_name.trim(),
     role: person.role?.trim() || "the role",
+    role_fit: fitLabel(person.fit_role ?? null, person.fit_role_other) ?? person.role?.trim() ?? "the role",
     reference: `BL-${person.reference_code}`,
   };
-  return text.replace(/\{(first_name|full_name|role|reference)\}/g, (_, key: string) => values[key]);
+  return text
+    .replace(/\[(candidate name|candidate first name|name)\]/gi, first)
+    .replace(/\{(first_name|full_name|role_fit|role|reference)\}/g, (_, key: string) => values[key]);
+}
+
+// Each email has a version per role fit, plus "any" for everyone else.
+export type TemplateRole = "any" | FitRole;
+export const TEMPLATE_ROLES: { key: TemplateRole; label: string }[] = [
+  { key: "any", label: "Any role" },
+  { key: "full_stack", label: "Full-Stack Engineer" },
+  { key: "backend_ai", label: "Backend + AI Integration" },
+  { key: "wildcard", label: "Wildcard Generalist" },
+  { key: "other", label: "Other" },
+];
+
+// The version for their role fit if there is one with text, otherwise the "any role" one.
+export function pickTemplate<T extends { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string }>(templates: T[], key: TemplateKey, fit: FitRole | null) {
+  const filled = (template: T | undefined) => (template && (template.subject.trim() || template.body.trim()) ? template : undefined);
+  return filled(templates.find((template) => template.key === key && template.fit_role === fit)) ?? filled(templates.find((template) => template.key === key && template.fit_role === "any")) ?? null;
 }
 
 // A Gmail compose window, filled in and signed in as the connected account.

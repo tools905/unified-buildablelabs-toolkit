@@ -21,6 +21,7 @@ import {
   markAssessmentAction as server_markAssessmentAction,
   saveTemplateAction as server_saveTemplateAction,
   disconnectGmailAction as server_disconnectGmailAction,
+  finishEmailTaskAction as server_finishEmailTaskAction,
 } from "@/app/tools/talent-bank/actions";
 import { safeAction } from "@/lib/utils/safe-action";
 
@@ -92,4 +93,7 @@ export function saveTemplateAction(...args: Parameters<typeof server_saveTemplat
 }
 export function disconnectGmailAction(...args: Parameters<typeof server_disconnectGmailAction>) {
   return safeAction(server_disconnectGmailAction, "talent-bank/disconnectGmailAction")(...args);
+}
+export function finishEmailTaskAction(...args: Parameters<typeof server_finishEmailTaskAction>) {
+  return safeAction(server_finishEmailTaskAction, "talent-bank/finishEmailTaskAction")(...args);
 }

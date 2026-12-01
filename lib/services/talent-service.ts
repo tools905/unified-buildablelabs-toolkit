@@ -7,7 +7,7 @@ import { isOpenRouterConfigured, requestOpenRouterJson } from "@/lib/services/op
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
 import { ACCEPTED_FILES, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
-import { isSelected, type StageRound } from "@/lib/utils/talent-journey";
+import { isSelected, type StageRound, type TemplateKey } from "@/lib/utils/talent-journey";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
 
 // Talent Bank (admin only; see migration 068). Admin screens use the signed-in client, so the
@@ -46,9 +46,11 @@ export type TalentCandidate = {
   files: TalentFile[];
   // Their steps while In process (see talent-journey-service); "selected" means they passed the assessment.
   rounds: StageRound[];
+  // Emails a decision called for that nobody has opened or skipped yet (optional work).
+  email_tasks: { id: string; key: TemplateKey; status: string }[];
 };
 
-const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at)";
+const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at), email_tasks:talent_email_tasks(id, key, status)";
 
 const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
   full_name: input.fullName,
@@ -67,7 +69,8 @@ export async function listCandidates(supabase: SupabaseClient<any>, workspaceId:
   if (error) throw error;
   return ((data ?? []) as unknown as TalentCandidate[]).map((candidate) => {
     const rounds = (candidate.rounds ?? []).map((round) => ({ ...round, position: Number(round.position) })).sort((a, b) => a.position - b.position);
-    return { ...candidate, rounds, selected: candidate.shelf === "in_process" && isSelected(rounds) };
+    const email_tasks = (candidate.email_tasks ?? []).filter((task) => task.status === "pending");
+    return { ...candidate, rounds, email_tasks, selected: candidate.shelf === "in_process" && isSelected(rounds) };
   });
 }
 
