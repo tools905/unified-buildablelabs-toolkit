@@ -132,18 +132,19 @@ export function fillTemplate(text: string, person: Person) {
     .replace(/\{(first_name|full_name|role_fit|role|reference)\}/g, (_, key: string) => values[key]);
 }
 
-// Each email has a version per role fit, plus "any" for everyone else.
+// Each email has a version per role fit, plus "Any role" for everyone else (people whose role fit is
+// "Other" or not set get the "Any role" version).
 export type TemplateRole = "any" | FitRole;
 export const TEMPLATE_ROLES: { key: TemplateRole; label: string }[] = [
   { key: "any", label: "Any role" },
   { key: "full_stack", label: "Full-Stack Engineer" },
   { key: "backend_ai", label: "Backend + AI Integration" },
   { key: "wildcard", label: "Wildcard Generalist" },
-  { key: "other", label: "Other" },
 ];
 
 // The version for their role fit if there is one with text, otherwise the "any role" one.
 export function pickTemplate<T extends { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string }>(templates: T[], key: TemplateKey, fit: FitRole | null) {
+  if (fit === "other") fit = null;
   const filled = (template: T | undefined) => (template && (template.subject.trim() || template.body.trim()) ? template : undefined);
   return filled(templates.find((template) => template.key === key && template.fit_role === fit)) ?? filled(templates.find((template) => template.key === key && template.fit_role === "any")) ?? null;
 }
