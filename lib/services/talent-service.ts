@@ -7,6 +7,7 @@ import { isOpenRouterConfigured, requestOpenRouterJson } from "@/lib/services/op
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
 import { ACCEPTED_FILES, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { isSelected, type StageRound } from "@/lib/utils/talent-journey";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
 
 // Talent Bank (admin only; see migration 068). Admin screens use the signed-in client, so the
@@ -43,9 +44,11 @@ export type TalentCandidate = {
   created_at: string;
   updated_at: string;
   files: TalentFile[];
+  // Their steps while In process (see talent-journey-service); "selected" means they passed the assessment.
+  rounds: StageRound[];
 };
 
-const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at)";
+const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at)";
 
 const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
   full_name: input.fullName,
@@ -62,7 +65,10 @@ const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
 export async function listCandidates(supabase: SupabaseClient<any>, workspaceId: string) {
   const { data, error } = await supabase.from("talent_candidates").select(SELECT).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(1000);
   if (error) throw error;
-  return (data ?? []) as unknown as TalentCandidate[];
+  return ((data ?? []) as unknown as TalentCandidate[]).map((candidate) => {
+    const rounds = (candidate.rounds ?? []).map((round) => ({ ...round, position: Number(round.position) })).sort((a, b) => a.position - b.position);
+    return { ...candidate, rounds, selected: candidate.shelf === "in_process" && isSelected(rounds) };
+  });
 }
 
 // A file the screen uploaded straight to storage, listed under the candidate. Only files inside this

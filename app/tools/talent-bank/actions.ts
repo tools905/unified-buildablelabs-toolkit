@@ -7,6 +7,10 @@ import * as talent from "@/lib/services/talent-service";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 import * as sheets from "@/lib/services/talent-sheet-service";
+import * as journey from "@/lib/services/talent-journey-service";
+import { disconnectGmail } from "@/lib/services/talent-gmail-service";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { TemplateKey, Verdict } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { CandidateInput } from "@/lib/validation/talent-schema";
 
@@ -127,4 +131,31 @@ export async function importCandidatesAction(input: { source: string; people: sh
   return run(async ({ supabase, user, workspace }) =>
     sheets.importCandidates(supabase, { workspaceId: workspace.id, userId: user.id, source: input.source.trim().slice(0, 120) || "Imported list", people: input.people }),
   );
+}
+
+// A decision about a candidate, always with a note; says which ready-made email goes with it.
+export async function decideAction(candidateId: string, verdict: Verdict, note: string, rating: number | null) {
+  return run(async ({ supabase, user, workspace }) =>
+    journey.decide(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, verdict, note, rating }),
+  );
+}
+
+export async function addRoundAction(candidateId: string, label: string) {
+  return run(({ supabase, user, workspace }) => journey.addRound(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, label }));
+}
+
+export async function removeRoundAction(roundId: string) {
+  return run(({ supabase }) => journey.removeRound(supabase, roundId));
+}
+
+export async function markAssessmentAction(roundId: string, step: "sent" | "received", on: boolean) {
+  return run(({ supabase }) => journey.markAssessment(supabase, roundId, step, on));
+}
+
+export async function saveTemplateAction(input: { key: TemplateKey; subject: string; body: string; cc: string; bcc: string }) {
+  return run(({ supabase, user, workspace }) => journey.saveTemplate(supabase, { ...input, workspaceId: workspace.id, userId: user.id }));
+}
+
+export async function disconnectGmailAction() {
+  return run(({ workspace }) => disconnectGmail(createAdminClient(), workspace.id));
 }

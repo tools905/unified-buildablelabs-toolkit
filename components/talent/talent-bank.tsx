@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
+import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Mail, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CandidateForm } from "@/components/talent/candidate-form";
 import { CandidatePanel } from "@/components/talent/candidate-panel";
 import { FormLinkDialog } from "@/components/talent/form-link-dialog";
 import { ImportDialog } from "@/components/talent/import-dialog";
+import { EmailTemplatesDialog, type GmailStatus } from "@/components/talent/email-templates-dialog";
+import type { EmailTemplate } from "@/lib/services/talent-journey-service";
+import { stageLine } from "@/lib/utils/talent-journey";
 import { Avatar } from "@/components/talent/avatar";
 import { FitChip } from "@/components/talent/fit-chip";
 import { exportTalentAction } from "@/lib/client-actions/talent-bank";
@@ -27,18 +30,35 @@ export function TalentBank({
   workspaceId,
   formLink,
   applyBase,
+  templates,
+  gmail,
+  mailAccount,
 }: {
   candidates: TalentCandidate[];
   workspaceId: string;
   formLink: { token: string; active: boolean } | null;
   applyBase: string;
+  templates: EmailTemplate[];
+  gmail: GmailStatus;
+  mailAccount: string | null;
 }) {
   const [view, setView] = useState<View>({ kind: "shelf", shelf: "new" });
   const [fit, setFit] = useState<FitRole | "unset" | "">("");
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "cards">("list");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"add" | "link" | "import" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "link" | "import" | "emails" | null>(null);
+  // Back from Google after connecting Gmail: say how it went, once.
+  const [gmailNotice, setGmailNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("gmail");
+    if (!result) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after Google sends people back
+    setGmailNotice(result === "connected" ? "Gmail connected. Mail with candidates now shows on their journey." : result === "failed" ? "Gmail didn't connect. Try again, and pick your @buildablelabs.com account." : "Gmail wasn't connected.");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("gmail");
+    window.history.replaceState(null, "", url);
+  }, []);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -143,6 +163,10 @@ export function TalentBank({
               <LayoutGrid className="h-4 w-4" />
             </button>
           </span>
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDialog("emails")}>
+            <Mail className={cn("h-4 w-4", gmail.email ? "text-emerald-300" : "")} />
+            Emails
+          </Button>
           <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDialog("import")}>
             <FileSpreadsheet className="h-4 w-4" />
             Import
@@ -154,6 +178,14 @@ export function TalentBank({
         </span>
       </div>
       {exportError ? <p className="mt-2 text-xs text-destructive">{exportError}</p> : null}
+      {gmailNotice ? (
+        <p className="mt-2 flex items-center justify-between gap-2 border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+          {gmailNotice}
+          <button type="button" onClick={() => setGmailNotice(null)} className="text-muted-foreground hover:text-foreground">
+            Dismiss
+          </button>
+        </p>
+      ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[14rem] flex-1">
@@ -182,7 +214,7 @@ export function TalentBank({
           <Sparkles className="h-7 w-7 text-quiet" />
           <p className="mt-3 font-medium">{searching || fit ? "Nobody matches that" : view.kind === "selected" ? "Nobody is selected yet" : view.kind === "hired" ? "Nobody hired yet" : "Nobody here yet"}</p>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            {view.kind === "selected" ? "Open someone and tap the star to add them to the shortlist." : "Add someone, import a college's list, or share the application link."}
+            {view.kind === "selected" ? "Selected means they passed the assessment. Select someone from their journey." : "Add someone, import a college's list, or share the application link."}
           </p>
         </div>
       ) : layout === "list" ? (
@@ -201,6 +233,12 @@ export function TalentBank({
                       {c.shelf === "hired" ? <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Hired" /> : null}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
+                    {c.shelf === "in_process" && stageLine(c.rounds) ? (
+                      <span className="mt-0.5 flex items-center gap-1 text-[11px] text-primary-hover">
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary-hover" />
+                        {stageLine(c.rounds)}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="hidden min-w-0 md:block">
                     {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-xs text-quiet">Role fit not set</span>}
@@ -252,6 +290,12 @@ export function TalentBank({
                       <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
                     </span>
                   </span>
+                  {c.shelf === "in_process" && stageLine(c.rounds) ? (
+                    <span className="mt-2 flex items-center gap-1 text-[11px] text-primary-hover">
+                      <span className="h-1.5 w-1.5 rounded-full bg-primary-hover" />
+                      {stageLine(c.rounds)}
+                    </span>
+                  ) : null}
                   <span className="mt-3 min-h-[22px]">
                     {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-[11px] text-quiet">Role fit not set</span>}
                   </span>
@@ -277,10 +321,21 @@ export function TalentBank({
         </ul>
       )}
 
-      {open ? <CandidatePanel candidate={open} workspaceId={workspaceId} onClose={() => setOpenId(null)} /> : null}
+      {open ? (
+        <CandidatePanel
+          candidate={open}
+          workspaceId={workspaceId}
+          templates={templates}
+          mailAccount={mailAccount}
+          gmailConnected={Boolean(gmail.email)}
+          onEditTemplates={() => setDialog("emails")}
+          onClose={() => setOpenId(null)}
+        />
+      ) : null}
       {dialog === "add" ? <CandidateForm workspaceId={workspaceId} onClose={() => setDialog(null)} /> : null}
       {dialog === "link" ? <FormLinkDialog link={formLink} applyBase={applyBase} onClose={() => setDialog(null)} /> : null}
       {dialog === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "emails" ? <EmailTemplatesDialog templates={templates} gmail={gmail} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }

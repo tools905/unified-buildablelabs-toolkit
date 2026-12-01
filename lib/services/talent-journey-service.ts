@@ -1,0 +1,262 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import {
+  parseAddresses,
+  positionAfter,
+  REVIEW_LABEL,
+  STANDARD_ROUNDS,
+  templateFor,
+  type TalentDecision,
+  type TalentRound,
+  type TemplateKey,
+  type Verdict,
+} from "@/lib/utils/talent-journey";
+import type { TalentShelf } from "@/lib/utils/talent";
+
+// Talent Bank journey (see migration 072): decisions with notes, the rounds of someone In process, and
+// the ready-made emails. Admin screens call this with the signed-in client, so the admin-only rules
+// in the database apply as well.
+
+const ROUND_SELECT = "id, kind, label, position, status, sent_at, sent_source, received_at, received_source, started_at, finished_at";
+
+export type TalentEmail = {
+  id: string;
+  gmail_id: string;
+  thread_id: string;
+  direction: "sent" | "received";
+  subject: string;
+  snippet: string;
+  from_address: string;
+  has_attachments: boolean;
+  sent_at: string;
+};
+
+export type EmailTemplate = { key: TemplateKey; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
+
+export async function getJourney(supabase: SupabaseClient<any>, candidateId: string) {
+  const [rounds, decisions, emails] = await Promise.all([
+    supabase.from("talent_rounds").select(ROUND_SELECT).eq("candidate_id", candidateId).order("position"),
+    supabase
+      .from("talent_decisions")
+      .select("id, round_id, stage_label, verdict, note, rating, created_at, decider:profiles!talent_decisions_decided_by_fkey(full_name, email)")
+      .eq("candidate_id", candidateId)
+      .order("created_at"),
+    supabase
+      .from("talent_emails")
+      .select("id, gmail_id, thread_id, direction, subject, snippet, from_address, has_attachments, sent_at")
+      .eq("candidate_id", candidateId)
+      .order("sent_at"),
+  ]);
+  for (const result of [rounds, decisions, emails]) if (result.error) throw result.error;
+  return {
+    rounds: (rounds.data ?? []).map((round) => ({ ...round, position: Number(round.position) })) as TalentRound[],
+    decisions: (decisions.data ?? []).map((decision) => ({
+      ...decision,
+      decider: Array.isArray(decision.decider) ? decision.decider[0] ?? null : decision.decider,
+    })) as TalentDecision[],
+    emails: (emails.data ?? []) as TalentEmail[],
+  };
+}
+
+const decisionSchema = z.object({
+  verdict: z.enum(["in_process", "later", "rejected", "passed", "hired", "note"]),
+  note: z.string().trim().min(3, "Write a short note first: why this decision?").max(4000, "Keep the note under 4,000 characters."),
+  rating: z.number().int().min(1).max(5).nullable(),
+});
+
+const currentOf = (rounds: TalentRound[]) => rounds.find((round) => round.status === "current") ?? null;
+const nextAfter = (rounds: TalentRound[], round: TalentRound | null) =>
+  round ? rounds.filter((other) => other.status === "upcoming" && other.position > round.position).sort((a, b) => a.position - b.position)[0] ?? null : null;
+
+// Records a decision about a candidate and makes it happen: shelves, rounds, hired. Every decision
+// carries a note. Returns which ready-made email (if any) goes with it.
+export async function decide(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; candidateId: string; userId: string; verdict: Verdict; note: string; rating: number | null },
+): Promise<{ template: TemplateKey | null }> {
+  const parsed = decisionSchema.parse({ verdict: input.verdict, note: input.note, rating: input.rating });
+  const { data: candidate, error } = await supabase
+    .from("talent_candidates")
+    .select("id, shelf")
+    .eq("id", input.candidateId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!candidate) throw new Error("This candidate no longer exists.");
+  const shelf = candidate.shelf as TalentShelf;
+  const { rounds } = await getJourney(supabase, input.candidateId);
+  let current = currentOf(rounds);
+  const next = nextAfter(rounds, current);
+  const now = new Date().toISOString();
+  const stageLabel = shelf === "in_process" && current ? current.label : shelf === "hired" ? "Hired" : REVIEW_LABEL;
+  let template: TemplateKey | null = null;
+
+  const updateCandidate = async (patch: Record<string, unknown>) => {
+    const { error: updateError } = await supabase.from("talent_candidates").update({ ...patch, updated_at: now }).eq("id", input.candidateId);
+    if (updateError) throw updateError;
+  };
+  const updateRound = async (id: string, patch: Record<string, unknown>) => {
+    const { error: roundError } = await supabase.from("talent_rounds").update(patch).eq("id", id);
+    if (roundError) throw roundError;
+  };
+
+  switch (parsed.verdict) {
+    case "note":
+      break;
+    case "in_process": {
+      if (shelf === "in_process") throw new Error("They're already In process.");
+      if (shelf === "hired") throw new Error("They're already hired.");
+      // Back where they stopped: the round they were rejected in, or the one they were on.
+      const failed = [...rounds].filter((round) => round.status === "failed").sort((a, b) => b.position - a.position)[0];
+      if (!current && failed) {
+        await updateRound(failed.id, { status: "current", finished_at: null, started_at: now });
+        current = { ...failed, status: "current" };
+      } else if (!current) {
+        const upcoming = rounds.filter((round) => round.status === "upcoming").sort((a, b) => a.position - b.position)[0];
+        if (upcoming) {
+          await updateRound(upcoming.id, { status: "current", started_at: now });
+          current = { ...upcoming, status: "current" };
+        } else {
+          const { data: created, error: createError } = await supabase
+            .from("talent_rounds")
+            .insert(
+              STANDARD_ROUNDS.map((round, index) => ({
+                candidate_id: input.candidateId,
+                workspace_id: input.workspaceId,
+                kind: round.kind,
+                label: round.label,
+                position: round.position,
+                status: index === 0 ? "current" : "upcoming",
+                started_at: index === 0 ? now : null,
+                created_by: input.userId,
+              })),
+            )
+            .select(ROUND_SELECT);
+          if (createError) throw createError;
+          current = (created ?? []).find((round) => round.status === "current") as TalentRound;
+        }
+      }
+      await updateCandidate({ shelf: "in_process", rejected_at: null });
+      template = current?.kind === "assessment" && !current.sent_at ? templateFor("in_process", "assessment") : null;
+      break;
+    }
+    case "later":
+      if (shelf === "later") throw new Error("They're already kept for later.");
+      if (shelf === "hired") throw new Error("They're hired. Add a note instead.");
+      await updateCandidate({ shelf: "later", rejected_at: null });
+      break;
+    case "rejected":
+      if (shelf === "rejected") throw new Error("They're already rejected.");
+      if (shelf === "hired") throw new Error("They're hired. Add a note instead.");
+      if (current) await updateRound(current.id, { status: "failed", finished_at: now });
+      await updateCandidate({ shelf: "rejected", rejected_at: now });
+      template = "rejected";
+      break;
+    case "passed":
+      if (shelf !== "in_process" || !current) throw new Error("Move them to In process first.");
+      if (!next) throw new Error("This is their last round: hire them or reject them.");
+      await updateRound(current.id, { status: "passed", finished_at: now });
+      await updateRound(next.id, { status: "current", started_at: now });
+      template = templateFor("passed", next.kind);
+      break;
+    case "hired":
+      if (shelf !== "in_process" || !current) throw new Error("Move them to In process first.");
+      if (next) throw new Error(`They still have ${next.label} to go. Pass them through it first.`);
+      await updateRound(current.id, { status: "passed", finished_at: now });
+      await updateCandidate({ shelf: "hired", hired_at: now, hired_by: input.userId, rejected_at: null });
+      template = "offer";
+      break;
+  }
+
+  const { error: noteError } = await supabase.from("talent_decisions").insert({
+    candidate_id: input.candidateId,
+    workspace_id: input.workspaceId,
+    // The round it was about: the one they were on while In process (none for the profile review).
+    round_id: shelf === "in_process" ? currentOf(rounds)?.id ?? null : null,
+    stage_label: stageLabel,
+    verdict: parsed.verdict,
+    note: parsed.note,
+    rating: parsed.rating,
+    decided_by: input.userId,
+  });
+  if (noteError) throw noteError;
+  return { template };
+}
+
+// An extra round for this one person, straight after the round they're on (or after the last one).
+export async function addRound(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; candidateId: string; userId: string; label: string },
+) {
+  const label = z.string().trim().min(2, "Give the round a name.").max(80, "Keep the name short.").parse(input.label);
+  const { rounds } = await getJourney(supabase, input.candidateId);
+  const current = currentOf(rounds);
+  const after = current?.position ?? Math.max(0, ...rounds.map((round) => round.position));
+  const { error } = await supabase.from("talent_rounds").insert({
+    candidate_id: input.candidateId,
+    workspace_id: input.workspaceId,
+    kind: "custom",
+    label,
+    position: positionAfter(rounds, after),
+    status: "upcoming",
+    created_by: input.userId,
+  });
+  if (error) throw error;
+}
+
+// Only an extra round that hasn't started can be taken out again.
+export async function removeRound(supabase: SupabaseClient<any>, roundId: string) {
+  const { data, error } = await supabase.from("talent_rounds").delete().eq("id", roundId).eq("kind", "custom").eq("status", "upcoming").select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Only an extra round that hasn't started can be removed.");
+}
+
+// The assessment went out / came back, marked by hand (Gmail marks these by itself when connected).
+export async function markAssessment(supabase: SupabaseClient<any>, roundId: string, step: "sent" | "received", on: boolean) {
+  const now = new Date().toISOString();
+  const patch =
+    step === "sent"
+      ? { sent_at: on ? now : null, sent_source: on ? "manual" : null }
+      : { received_at: on ? now : null, received_source: on ? "manual" : null, received_email_id: null };
+  const { error } = await supabase.from("talent_rounds").update(patch).eq("id", roundId).eq("kind", "assessment");
+  if (error) throw error;
+}
+
+export async function listTemplates(supabase: SupabaseClient<any>, workspaceId: string): Promise<EmailTemplate[]> {
+  const { data, error } = await supabase.from("talent_email_templates").select("key, subject, body, cc, bcc, updated_at").eq("workspace_id", workspaceId);
+  if (error) throw error;
+  return (data ?? []) as EmailTemplate[];
+}
+
+const templateSchema = z.object({
+  key: z.enum(["rejected", "assessment", "tq_invite", "final_invite", "offer"]),
+  subject: z.string().trim().max(300, "Keep the subject under 300 characters."),
+  body: z.string().max(20000, "That email is too long."),
+  cc: z.string(),
+  bcc: z.string(),
+});
+
+export async function saveTemplate(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; userId: string; key: TemplateKey; subject: string; body: string; cc: string; bcc: string },
+) {
+  const parsed = templateSchema.parse(input);
+  const { error } = await supabase.from("talent_email_templates").upsert({
+    workspace_id: input.workspaceId,
+    key: parsed.key,
+    subject: parsed.subject,
+    body: parsed.body,
+    cc: parseAddresses(parsed.cc),
+    bcc: parseAddresses(parsed.bcc),
+    updated_by: input.userId,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw error;
+}
+
+export async function getGmailStatus(supabase: SupabaseClient<any>, workspaceId: string) {
+  const { data } = await supabase.from("talent_gmail").select("email, connected_at, last_synced_at, last_error").eq("workspace_id", workspaceId).maybeSingle();
+  return (data ?? null) as { email: string; connected_at: string; last_synced_at: string | null; last_error: string | null } | null;
+}

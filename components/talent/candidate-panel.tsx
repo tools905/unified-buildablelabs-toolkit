@@ -1,21 +1,45 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { BadgeCheck, Download, ExternalLink, Eye, FileText, Link2, Loader2, Mail, MapPin, Paperclip, Pencil, Phone, Star, Trash2, X } from "lucide-react";
+import { useCallback, useRef, useState, useTransition } from "react";
+import { BadgeCheck, Download, ExternalLink, Eye, FileText, Link2, Loader2, Mail, MapPin, Paperclip, Pencil, Phone, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/talent/avatar";
 import { CandidateForm } from "@/components/talent/candidate-form";
 import { fileProblem, uploadTalentFile } from "@/components/talent/upload";
-import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setFitAction, setHiredAction, setSelectedAction, setShelfAction } from "@/lib/client-actions/talent-bank";
+import { addFilesAction, deleteCandidateAction, fileLinkAction, removeFileAction, setFitAction } from "@/lib/client-actions/talent-bank";
+import { CandidateJourney } from "@/components/talent/journey";
+import type { EmailTemplate } from "@/lib/services/talent-journey-service";
+import type { Verdict } from "@/lib/utils/talent-journey";
 import { Input } from "@/components/ui/input";
 import type { TalentCandidate, TalentFile } from "@/lib/services/talent-service";
 import { ACCEPT_ATTRIBUTE, daysUntilPurge, displayName, FIT_ROLES, hostLabel, MAX_WORK_FILES, purgeDate, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { formatBytes } from "@/lib/utils/downloads";
 import { cn } from "@/lib/utils/cn";
 
+const SHELF_VERDICT: Record<Exclude<TalentShelf, "hired">, Verdict> = { new: "note", later: "later", in_process: "in_process", rejected: "rejected" };
+
 // One candidate, in a panel from the right (full screen on phones): their shelf, how to reach them,
 // their resume and work, what they wrote on the form, and notes. Rejecting starts the 60-day clock.
-export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate: TalentCandidate; workspaceId: string; onClose: () => void }) {
+export function CandidatePanel({
+  candidate,
+  workspaceId,
+  templates,
+  mailAccount,
+  gmailConnected,
+  onEditTemplates,
+  onClose,
+}: {
+  candidate: TalentCandidate;
+  workspaceId: string;
+  templates: EmailTemplate[];
+  mailAccount: string | null;
+  gmailConnected: boolean;
+  onEditTemplates: () => void;
+  onClose: () => void;
+}) {
+  // A shelf tapped at the top opens the decision box below with that decision picked: every move
+  // needs a note.
+  const [preset, setPreset] = useState<Verdict | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -59,6 +83,8 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
     }
   }
 
+  const clearPreset = useCallback(() => setPreset(null), []);
+
   if (editing) return <CandidateForm workspaceId={workspaceId} candidate={candidate} onClose={() => setEditing(false)} />;
 
   const contact = [
@@ -99,18 +125,6 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
               <h2 className="truncate text-xl font-semibold">{displayName(candidate.full_name)}</h2>
               <p className="truncate text-sm text-muted-foreground">{candidate.role || "No role yet"}</p>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-pressed={candidate.selected}
-              aria-label={candidate.selected ? "Selected: tap to unmark" : "Mark as selected"}
-              title={candidate.selected ? "Selected (tap to unmark)" : "Mark as selected"}
-              disabled={pending}
-              onClick={() => act(() => setSelectedAction(candidate.id, !candidate.selected))}
-            >
-              <Star className={cn("h-4 w-4", candidate.selected && "fill-amber-400 text-amber-400")} />
-            </Button>
             <Button type="button" variant="ghost" size="icon" aria-label="Edit" onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" />
             </Button>
@@ -127,7 +141,7 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
                 role="radio"
                 aria-checked={candidate.shelf === shelf.key}
                 disabled={pending}
-                onClick={() => candidate.shelf !== shelf.key && act(() => setShelfAction(candidate.id, shelf.key as TalentShelf))}
+                onClick={() => candidate.shelf !== shelf.key && setPreset(SHELF_VERDICT[shelf.key as Exclude<TalentShelf, "hired">])}
                 className={cn(
                   "px-1 py-1.5 transition-colors",
                   candidate.shelf === shelf.key
@@ -145,20 +159,7 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
             <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-emerald-300" suppressHydrationWarning>
               <BadgeCheck className="h-4 w-4" />
               Hired{candidate.hired_at ? ` on ${new Date(candidate.hired_at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
-              <button type="button" disabled={pending} onClick={() => act(() => setHiredAction(candidate.id, false))} className="text-muted-foreground underline hover:text-foreground">
-                Undo (back to In process)
-              </button>
             </p>
-          ) : candidate.shelf === "in_process" ? (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => act(() => setHiredAction(candidate.id, true))}
-              className="mt-2 flex items-center gap-1.5 text-xs text-emerald-300 hover:underline"
-            >
-              <BadgeCheck className="h-4 w-4" />
-              Offer made or joined? Mark as hired
-            </button>
           ) : null}
           {candidate.shelf === "rejected" && candidate.rejected_at ? (
             <p className="mt-2 text-xs text-amber-400" suppressHydrationWarning>
@@ -173,6 +174,16 @@ export function CandidatePanel({ candidate, workspaceId, onClose }: { candidate:
               {error}
             </p>
           ) : null}
+
+          <CandidateJourney
+            candidate={candidate}
+            templates={templates}
+            gmailAccount={mailAccount}
+            gmailConnected={gmailConnected}
+            preset={preset}
+            onPresetUsed={clearPreset}
+            onEditTemplates={onEditTemplates}
+          />
 
           <section>
             <h3 className="eyebrow mb-1">Role fit</h3>

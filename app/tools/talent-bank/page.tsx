@@ -1,8 +1,12 @@
+import { after } from "next/server";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TalentBank } from "@/components/talent/talent-bank";
 import { requireUser } from "@/lib/auth/require-user";
 import { getFormLink, listCandidates } from "@/lib/services/talent-service";
+import { getGmailStatus, listTemplates } from "@/lib/services/talent-journey-service";
+import { gmailRedirectUri, isGmailConfigured, syncCandidateMail } from "@/lib/services/talent-gmail-service";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { getAppLink } from "@/lib/utils/app-url";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
@@ -14,16 +18,35 @@ export default async function TalentBankPage() {
   const { supabase, user } = await requireUser("/tools/talent-bank");
   const workspace = await requireDefaultWorkspace(supabase, user.id);
   if (!(await isWorkspaceAdmin(workspace.id, user.id, supabase))) notFound();
-  const [candidates, link] = await Promise.all([listCandidates(supabase, workspace.id), getFormLink(supabase, workspace.id)]);
+  const [candidates, link, templates, gmail] = await Promise.all([
+    listCandidates(supabase, workspace.id),
+    getFormLink(supabase, workspace.id),
+    listTemplates(supabase, workspace.id),
+    getGmailStatus(supabase, workspace.id),
+  ]);
+  // Keeps mail (and so the assessments' sent/back marks) current for the people being talked to now,
+  // after the page has gone out.
+  if (gmail && isGmailConfigured()) {
+    const active = candidates.filter((candidate) => candidate.shelf === "in_process" && candidate.email).map((candidate) => candidate.id);
+    after(() => syncCandidateMail(createAdminClient(), workspace.id, active).catch((error) => console.error("talent mail sync failed", error)));
+  }
 
   return (
     <>
       <PageHeader
         eyebrow="Talent Bank · Admins only"
         title="Candidates"
-        description="Everyone worth remembering: their details, resume and work, on one shelf or another."
+        description="Everyone worth remembering, and every decision about them, with the notes, in order."
       />
-      <TalentBank candidates={candidates} workspaceId={workspace.id} formLink={link} applyBase={getAppLink("/apply/")} />
+      <TalentBank
+        candidates={candidates}
+        workspaceId={workspace.id}
+        formLink={link}
+        applyBase={getAppLink("/apply/")}
+        templates={templates}
+        gmail={{ configured: isGmailConfigured(), email: gmail?.email ?? null, lastSyncedAt: gmail?.last_synced_at ?? null, error: gmail?.last_error ?? null, redirectUri: gmailRedirectUri() }}
+        mailAccount={gmail?.email ?? user.email ?? null}
+      />
     </>
   );
 }

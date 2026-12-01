@@ -15,6 +15,12 @@ import {
   exportTalentAction as server_exportTalentAction,
   analyzeImportAction as server_analyzeImportAction,
   importCandidatesAction as server_importCandidatesAction,
+  decideAction as server_decideAction,
+  addRoundAction as server_addRoundAction,
+  removeRoundAction as server_removeRoundAction,
+  markAssessmentAction as server_markAssessmentAction,
+  saveTemplateAction as server_saveTemplateAction,
+  disconnectGmailAction as server_disconnectGmailAction,
 } from "@/app/tools/talent-bank/actions";
 import { safeAction } from "@/lib/utils/safe-action";
 
@@ -68,4 +74,22 @@ export function analyzeImportAction(...args: Parameters<typeof server_analyzeImp
 }
 export function importCandidatesAction(...args: Parameters<typeof server_importCandidatesAction>) {
   return safeAction(server_importCandidatesAction, "talent-bank/importCandidatesAction")(...args);
+}
+export function decideAction(...args: Parameters<typeof server_decideAction>) {
+  return safeAction(server_decideAction, "talent-bank/decideAction")(...args);
+}
+export function addRoundAction(...args: Parameters<typeof server_addRoundAction>) {
+  return safeAction(server_addRoundAction, "talent-bank/addRoundAction")(...args);
+}
+export function removeRoundAction(...args: Parameters<typeof server_removeRoundAction>) {
+  return safeAction(server_removeRoundAction, "talent-bank/removeRoundAction")(...args);
+}
+export function markAssessmentAction(...args: Parameters<typeof server_markAssessmentAction>) {
+  return safeAction(server_markAssessmentAction, "talent-bank/markAssessmentAction")(...args);
+}
+export function saveTemplateAction(...args: Parameters<typeof server_saveTemplateAction>) {
+  return safeAction(server_saveTemplateAction, "talent-bank/saveTemplateAction")(...args);
+}
+export function disconnectGmailAction(...args: Parameters<typeof server_disconnectGmailAction>) {
+  return safeAction(server_disconnectGmailAction, "talent-bank/disconnectGmailAction")(...args);
 }
