@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   MessageCircle,
   Newspaper,
+  QrCode,
   Plug,
   Settings,
   Share2,
@@ -44,6 +45,7 @@ const adminLinks: NavItem[] = [
   { href: "/team", label: "Team", icon: Users, exact: true },
   { href: "/team/logs", label: "Workspace Logs", icon: Activity },
   { href: "/tools/talent-bank", label: "Talent Bank", icon: UserSearch },
+  { href: "/tools/event-intake", label: "Event Intake", icon: QrCode },
 ];
 
 const toolNav: Array<{
@@ -107,6 +109,11 @@ const toolNav: Array<{
     match: ["/tools/talent-bank"],
     title: "Talent Bank",
     items: [{ href: "/tools/talent-bank", label: "Candidates", icon: UserSearch, exact: true, adminOnly: true }],
+  },
+  {
+    match: ["/tools/event-intake"],
+    title: "Event Intake",
+    items: [{ href: "/tools/event-intake", label: "Entries", icon: QrCode, exact: true, adminOnly: true }],
   },
   {
     // Newsletter is part of Content Board: it sits right below Calendar, and its pages show this

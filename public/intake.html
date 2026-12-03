@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0b0e">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<meta name="description" content="Tell BuildableLabs who you are and what you'd like to build together.">
+<title>BuildableLabs · Intake</title>
+<link rel="icon" href="/teams/brand/mark-metallic.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0b0e; --white:#f5f6f8; --blue:#0b3fde; --bright:#275bff; --peri:#7c8cff;
+  --chrome:#b8becc; --muted:#7a8296; --quiet:#565d6e; --line:#1a1d24; --line2:#252a34;
+  --green:#3ddc97; --red:#ff6b7a;
+  --serif:"Instrument Serif",Georgia,serif; --sans:"Manrope",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--white);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* Backdrop: blue glows, faint grid, slow scan-line, a 1px glow line at the very top */
+.bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.bg::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(60% 45% at 85% -5%,rgba(39,91,255,.22),transparent 70%),
+             radial-gradient(50% 40% at -10% 100%,rgba(124,140,255,.14),transparent 70%),
+             radial-gradient(35% 30% at 50% 50%,rgba(11,63,222,.06),transparent 70%)}
+.bg::after{content:"";position:absolute;inset:0;
+  background-image:linear-gradient(rgba(124,140,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(124,140,255,.07) 1px,transparent 1px);
+  background-size:56px 56px;
+  -webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 30%,#000 40%,transparent 100%);
+          mask-image:radial-gradient(ellipse 90% 80% at 50% 30%,#000 40%,transparent 100%)}
+.scan{position:absolute;left:0;right:0;height:180px;top:-180px;
+  background:linear-gradient(180deg,transparent,rgba(124,140,255,.05) 50%,transparent);
+  animation:scan 9s linear infinite}
+@keyframes scan{to{transform:translateY(calc(100vh + 180px))}}
+.topline{position:fixed;top:0;left:0;right:0;height:1px;z-index:5;
+  background:linear-gradient(90deg,transparent,var(--bright) 30%,var(--peri) 70%,transparent);
+  box-shadow:0 0 12px 1px rgba(39,91,255,.7)}
+
+.shell{position:relative;z-index:1;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 14px;max-width:1080px;width:100%;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img{height:28px;width:auto;display:block;flex:none}
+.word{font-family:var(--mono);font-size:12px;letter-spacing:.22em;font-weight:600;color:var(--white)}
+.badge{display:inline-flex;align-items:center;gap:7px;margin-left:6px;padding:4px 9px;border:1px solid var(--line2);
+  font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--chrome);white-space:nowrap}
+.dot{width:6px;height:6px;background:var(--green);border-radius:50%;box-shadow:0 0 8px var(--green);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.counter{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--muted);white-space:nowrap}
+.counter b{color:var(--white);font-weight:600}
+.progress{height:2px;background:var(--line);max-width:1080px;width:calc(100% - 40px);margin:0 auto}
+.progress i{display:block;height:100%;width:25%;background:linear-gradient(90deg,var(--blue),var(--bright),var(--peri));
+  box-shadow:0 0 10px rgba(39,91,255,.8);transition:width .5s cubic-bezier(.2,.7,.2,1)}
+
+/* Layout */
+main{flex:1;display:grid;grid-template-columns:220px 1fr;gap:64px;max-width:1080px;width:100%;margin:0 auto;padding:56px 20px 48px}
+.rail{list-style:none;position:relative;padding-left:18px;border-left:1px solid var(--line2);align-self:start}
+.rail li{position:relative;padding:10px 0;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--quiet);transition:color .3s}
+.rail li span{display:inline-block;width:30px;color:inherit}
+.rail li::before{content:"";position:absolute;left:-22px;top:50%;width:7px;height:7px;margin-top:-3.5px;background:var(--bg);border:1px solid var(--line2);transition:all .3s}
+.rail li.done{color:var(--chrome)}
+.rail li.done::before{background:var(--peri);border-color:var(--peri)}
+.rail li.on{color:var(--white)}
+.rail li.on::before{background:var(--bright);border-color:var(--bright);box-shadow:0 0 10px var(--bright)}
+
+.panel{max-width:600px;width:100%}
+.step{animation:rise .45s cubic-bezier(.2,.7,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--peri);margin-bottom:16px}
+h1{font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(38px,8vw,58px);line-height:1.02;letter-spacing:-.01em;margin-bottom:16px}
+.sub{color:var(--muted);font-size:16px;max-width:460px;margin-bottom:36px}
+
+/* Fields */
+.field{margin-bottom:28px}
+.field label,.label{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--chrome);margin-bottom:8px}
+.opt{color:var(--quiet)}
+input[type=text],input[type=tel],input[type=email],textarea{
+  display:block;width:100%;background:transparent;border:0;border-bottom:1px solid var(--line2);
+  padding:10px 0 12px;font-size:18px;color:var(--white);outline:none;transition:border-color .25s,box-shadow .25s;-webkit-appearance:none;appearance:none}
+textarea{resize:vertical;min-height:84px;line-height:1.5}
+input::placeholder,textarea::placeholder{color:var(--quiet)}
+input:focus,textarea:focus{border-bottom-color:var(--bright);box-shadow:0 1px 0 0 var(--bright),0 8px 16px -12px rgba(39,91,255,.7)}
+.field.bad input{border-bottom-color:var(--red)}
+.err{display:block;min-height:0;font-size:13px;color:var(--red);margin-top:8px}
+.err:empty{display:none}
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* Chips */
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:32px}
+.chip{display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:10px 16px;border:1px solid var(--line2);background:rgba(10,11,14,.6);
+  font-size:15px;color:var(--chrome);cursor:pointer;transition:all .2s;text-align:left}
+.chip::before{content:"";width:12px;height:12px;border:1px solid var(--quiet);flex:none;transition:all .2s}
+.chip:hover{border-color:var(--quiet);color:var(--white)}
+.chip[aria-pressed=true]{border-color:var(--bright);color:var(--white);background:rgba(39,91,255,.12);box-shadow:inset 0 0 0 1px rgba(39,91,255,.35)}
+.chip[aria-pressed=true]::before{background:var(--bright);border-color:var(--bright);box-shadow:0 0 8px var(--bright)}
+
+/* Actions */
+.actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:8px}
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 30px;border:0;cursor:pointer;
+  background:linear-gradient(135deg,var(--blue),var(--bright) 60%,#4a73ff);color:#fff;font-weight:600;font-size:16px;letter-spacing:.01em;
+  box-shadow:0 10px 30px -10px rgba(39,91,255,.9),0 0 0 1px rgba(124,140,255,.35) inset;transition:transform .15s,box-shadow .25s,opacity .2s}
+.btn::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transition:left .6s ease}
+.btn:hover::after,.btn:focus-visible::after{left:130%}
+.btn:hover{box-shadow:0 14px 38px -10px rgba(39,91,255,1),0 0 0 1px rgba(124,140,255,.5) inset}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.6;cursor:progress}
+.link{background:none;border:0;cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:12px 2px;min-height:44px}
+.link:hover{color:var(--white)}
+.note{margin-top:18px;font-size:13px;color:var(--quiet)}
+:focus-visible{outline:1px solid var(--peri);outline-offset:3px}
+input:focus-visible,textarea:focus-visible{outline:none}
+
+.alert{border:1px solid rgba(255,107,122,.4);background:rgba(255,107,122,.08);color:#ffc3ca;padding:14px 16px;font-size:14px;margin-bottom:22px}
+
+/* Success */
+.done-logo{height:64px;width:auto;display:block;margin-bottom:28px;filter:drop-shadow(0 0 24px rgba(124,140,255,.35))}
+.summary{border-top:1px solid var(--line2);margin-top:8px}
+.summary div{display:grid;grid-template-columns:140px 1fr;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.summary dt{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding-top:3px}
+.summary dd{color:var(--white);word-break:break-word;white-space:pre-line}
+
+footer{position:relative;z-index:1;text-align:center;padding:20px;font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--quiet)}
+
+@media (max-width:820px){
+  main{grid-template-columns:1fr;padding-top:36px;gap:0}
+  .rail{display:none}
+}
+@media (max-width:560px){
+  header{padding:16px 16px 12px}
+  .progress{width:calc(100% - 32px)}
+  main{padding:30px 16px 32px}
+  .word{font-size:11px;letter-spacing:.18em}
+  .badge{border:0;padding:0;margin-left:2px;font-size:0;letter-spacing:0}
+  .sub{margin-bottom:28px}
+  .actions{flex-direction:column;align-items:stretch;gap:6px}
+  .btn{width:100%}
+  .link{align-self:center}
+  .chip{flex:1 1 100%}
+  .summary div{grid-template-columns:1fr;gap:4px}
+}
+@media (max-width:330px){ .word{display:none} }
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div class="scan"></div></div>
+<div class="topline" aria-hidden="true"></div>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <img src="/teams/brand/mark-metallic.svg" alt="BuildableLabs" width="21" height="28">
+      <span class="word">BUILDABLELABS</span>
+      <span class="badge"><span class="dot" aria-hidden="true"></span>Intake open</span>
+    </div>
+    <div class="counter" id="counter" aria-live="polite"><b id="countNow">01</b> / 04</div>
+  </header>
+  <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+
+  <main>
+    <ol class="rail" id="rail" aria-hidden="true">
+      <li class="on"><span>01</span>Identity</li>
+      <li><span>02</span>Reach</li>
+      <li><span>03</span>Venture</li>
+      <li><span>04</span>Intent</li>
+    </ol>
+
+    <div class="panel">
+      <form id="form" novalidate autocomplete="on">
+        <div class="hp" aria-hidden="true">
+          <label for="website">Leave this empty</label>
+          <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+        </div>
+
+        <section class="step" data-step="1">
+          <p class="eyebrow">01 — Identity</p>
+          <h1>First, who are we meeting?</h1>
+          <p class="sub">Four short steps. Your answers go straight to the people who build BuildableLabs, nowhere else.</p>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input type="text" id="name" name="name" autocomplete="name" autocapitalize="words" maxlength="120" placeholder="Your name" required>
+            <span class="err" id="name-err" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="step" data-step="2" hidden>
+          <p class="eyebrow">02 — Reach</p>
+          <h1>Where do we reach you?</h1>
+          <p class="sub">We reply within a day, by WhatsApp or email.</p>
+          <div class="field">
+            <label for="mobile">Mobile number</label>
+            <input type="tel" id="mobile" name="mobile" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98765 43210 or +44 …" required>
+            <span class="err" id="mobile-err" aria-live="polite"></span>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="200" placeholder="you@company.com" required>
+            <span class="err" id="email-err" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="step" data-step="3" hidden>
+          <p class="eyebrow">03 — Venture</p>
+          <h1>What are you building?</h1>
+          <p class="sub">Both optional. A line is plenty.</p>
+          <div class="field">
+            <label for="company">Startup or company <span class="opt">Optional</span></label>
+            <input type="text" id="company" name="company" autocomplete="organization" maxlength="160" placeholder="Company name">
+            <span class="err" id="company-err" aria-live="polite"></span>
+          </div>
+          <div class="field">
+            <label for="business">The business, in a line <span class="opt">Optional</span></label>
+            <input type="text" id="business" name="business" maxlength="300" placeholder="What it does, for whom">
+            <span class="err" id="business-err" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="step" data-step="4" hidden>
+          <p class="eyebrow">04 — Intent</p>
+          <h1>What should we build together?</h1>
+          <p class="sub">Pick any that fit, or none.</p>
+          <p class="label" id="chips-label">Interested in <span class="opt">Optional</span></p>
+          <div class="chips" role="group" aria-labelledby="chips-label" id="chips">
+            <button type="button" class="chip" aria-pressed="false">AI training for my team</button>
+            <button type="button" class="chip" aria-pressed="false">Build a product or app</button>
+            <button type="button" class="chip" aria-pressed="false">Automate a workflow</button>
+            <button type="button" class="chip" aria-pressed="false">AI strategy</button>
+            <button type="button" class="chip" aria-pressed="false">Partnership</button>
+          </div>
+          <div class="field">
+            <label for="notes">In your words <span class="opt">Optional</span></label>
+            <textarea id="notes" name="notes" rows="3" maxlength="2000" placeholder="Anything we should know"></textarea>
+            <span class="err" id="notes-err" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <div class="alert" id="alert" role="alert" hidden></div>
+
+        <div class="actions" id="actions">
+          <button type="submit" class="btn" id="next">Continue →</button>
+          <button type="button" class="link" id="back" hidden>← Back</button>
+          <button type="button" class="link" id="skip" hidden>Skip</button>
+        </div>
+        <p class="note">We'll only use these details to follow up with you.</p>
+      </form>
+
+      <section id="success" class="step" hidden>
+        <img class="done-logo" src="/teams/brand/mark-metallic.svg" alt="BuildableLabs" width="48" height="64">
+        <p class="eyebrow">Intake received</p>
+        <h1 id="thanks">Thank you.</h1>
+        <p class="sub">Founder-led, replying in under a day.</p>
+        <dl class="summary" id="summary"></dl>
+      </section>
+    </div>
+  </main>
+  <footer>BuildableLabs · buildablelabs.com</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var TOTAL = 4;
+  var ENDPOINT = "/teams/api/intake";
+  var openedAt = Date.now();
+  var step = 1;
+  var sending = false;
+
+  var form = document.getElementById("form");
+  var steps = form.querySelectorAll("section[data-step]");
+  var nextBtn = document.getElementById("next");
+  var backBtn = document.getElementById("back");
+  var skipBtn = document.getElementById("skip");
+  var alertBox = document.getElementById("alert");
+  var bar = document.getElementById("bar");
+  var countNow = document.getElementById("countNow");
+  var railItems = document.querySelectorAll("#rail li");
+  var chips = document.querySelectorAll(".chip");
+  var $ = function (id) { return document.getElementById(id); };
+
+  var params = new URLSearchParams(location.search);
+  var source = (params.get("src") || "").trim();
+
+  var FIELD_STEP = { name: 1, mobile: 2, email: 2, company: 3, business: 3, interests: 4, notes: 4 };
+
+  function normalizeMobile(raw) {
+    var v = String(raw || "").trim().replace(/[\s\-().]/g, "");
+    var m = v.match(/^(?:\+?91|0)?([6-9]\d{9})$/);
+    if (m) return "+91" + m[1];
+    if (/^\+[1-9]\d{7,14}$/.test(v)) return v;
+    return null;
+  }
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
+
+  function setError(id, message) {
+    var el = $(id + "-err");
+    if (el) el.textContent = message || "";
+    var field = $(id) && $(id).closest(".field");
+    if (field) field.classList.toggle("bad", Boolean(message));
+    if ($(id)) $(id).setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function validate(n) {
+    var firstBad = null;
+    function check(id, message) { setError(id, message); if (message && !firstBad) firstBad = id; }
+    if (n === 1) {
+      check("name", $("name").value.trim().length >= 2 ? "" : "Please enter your name.");
+    }
+    if (n === 2) {
+      check("mobile", normalizeMobile($("mobile").value) ? "" : "Enter a 10-digit mobile number, or +country code for international.");
+      var email = $("email").value.trim();
+      check("email", !email ? "Please enter your email." : validEmail(email) ? "" : "That email doesn't look right.");
+    }
+    if (firstBad) $(firstBad).focus();
+    return !firstBad;
+  }
+
+  function show(n, focus) {
+    step = n;
+    steps.forEach(function (s) { s.hidden = Number(s.getAttribute("data-step")) !== n; });
+    var pad = "0" + n;
+    countNow.textContent = pad;
+    bar.style.width = (n / TOTAL) * 100 + "%";
+    railItems.forEach(function (li, i) {
+      li.classList.toggle("on", i + 1 === n);
+      li.classList.toggle("done", i + 1 < n);
+    });
+    backBtn.hidden = n === 1;
+    skipBtn.hidden = n !== 3;
+    nextBtn.textContent = n === TOTAL ? "Send to BuildableLabs →" : "Continue →";
+    alertBox.hidden = true;
+    if (focus !== false) {
+      var first = form.querySelector('section[data-step="' + n + '"] input, section[data-step="' + n + '"] .chip');
+      if (first && window.matchMedia("(pointer:fine)").matches) first.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function payload() {
+    var interests = [];
+    chips.forEach(function (c) { if (c.getAttribute("aria-pressed") === "true") interests.push(c.textContent.trim()); });
+    return {
+      name: $("name").value.trim(),
+      mobile: $("mobile").value.trim(),
+      email: $("email").value.trim(),
+      company: $("company").value.trim(),
+      business: $("business").value.trim(),
+      interests: interests,
+      notes: $("notes").value.trim(),
+      source: source,
+      website: $("website").value,
+      elapsedMs: Date.now() - openedAt
+    };
+  }
+
+  function showAlert(message) {
+    alertBox.textContent = message;
+    alertBox.hidden = false;
+  }
+
+  function submit() {
+    if (sending) return;
+    for (var n = 1; n <= 2; n++) { if (!validate(n)) { show(n, false); validate(n); return; } }
+    sending = true;
+    nextBtn.disabled = true;
+    nextBtn.textContent = "Sending…";
+    alertBox.hidden = true;
+    var data = payload();
+    var controller = "AbortController" in window ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal: controller ? controller.signal : undefined
+    })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (body) { return { status: res.status, body: body }; }); })
+      .then(function (r) {
+        if (r.status === 200 && r.body && r.body.ok) return success(data);
+        if (r.status === 400 && r.body && r.body.field && FIELD_STEP[r.body.field]) {
+          show(FIELD_STEP[r.body.field], false);
+          setError(r.body.field, r.body.message);
+          if ($(r.body.field)) $(r.body.field).focus();
+          return;
+        }
+        showAlert(((r.body && r.body.message) || "We couldn't send that.") + " Your answers are still here. Please tap Send again.");
+      })
+      .catch(function () {
+        showAlert("We couldn't reach BuildableLabs. Check your connection and tap Send again. Your answers are still here.");
+      })
+      .then(function () {
+        if (timer) clearTimeout(timer);
+        sending = false;
+        nextBtn.disabled = false;
+        nextBtn.textContent = step === TOTAL ? "Send to BuildableLabs →" : "Continue →";
+      });
+  }
+
+  function success(data) {
+    var first = data.name.split(/\s+/)[0];
+    $("thanks").textContent = "Thank you, " + first + ".";
+    var rows = [
+      ["Name", data.name], ["Mobile", data.mobile], ["Email", data.email],
+      ["Company", data.company], ["Business", data.business],
+      ["Interested in", data.interests.join("\n")], ["In your words", data.notes]
+    ];
+    var dl = $("summary");
+    dl.textContent = "";
+    rows.forEach(function (row) {
+      if (!row[1]) return;
+      var wrap = document.createElement("div");
+      var dt = document.createElement("dt"); dt.textContent = row[0];
+      var dd = document.createElement("dd"); dd.textContent = row[1];
+      wrap.appendChild(dt); wrap.appendChild(dd); dl.appendChild(wrap);
+    });
+    form.hidden = true;
+    $("success").hidden = false;
+    $("rail").querySelectorAll("li").forEach(function (li) { li.classList.remove("on"); li.classList.add("done"); });
+    bar.style.width = "100%";
+    $("counter").innerHTML = "<b>Sent</b>";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (step < TOTAL) {
+      if (validate(step)) show(step + 1);
+    } else {
+      submit();
+    }
+  });
+  backBtn.addEventListener("click", function () { if (step > 1) show(step - 1); });
+  skipBtn.addEventListener("click", function () { show(4); });
+
+  ["name", "mobile", "email"].forEach(function (id) {
+    $(id).addEventListener("input", function () { if ($(id + "-err").textContent) setError(id, ""); });
+  });
+
+  chips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      chip.setAttribute("aria-pressed", chip.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    });
+  });
+
+  // Enter moves on from any single-line box (the form's submit does it). In the notes box, Enter is a
+  // new line and Ctrl/Cmd + Enter sends.
+  $("notes").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
+  });
+
+  show(1, false);
+})();
+</script>
+</body>
+</html>

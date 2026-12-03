@@ -7,6 +7,7 @@ import {
   KanbanSquare,
   BookOpen,
   Newspaper,
+  QrCode,
   Share2,
   UserSearch,
   type LucideIcon,
@@ -34,6 +35,7 @@ const TOOL_ICONS: Record<ToolkitToolSlug, LucideIcon> = {
   newsletter: Newspaper,
   "content-board": KanbanSquare,
   "talent-bank": UserSearch,
+  "event-intake": QrCode,
 };
 
 function ToolCardBody({ tool }: { tool: ToolkitTool }) {

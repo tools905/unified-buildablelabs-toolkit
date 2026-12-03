@@ -43,6 +43,22 @@ const nextConfig: NextConfig = {
       permanent: false,
     }));
   },
+  // The public event form is one plain page (public/intake.html), so it loads fast on a phone and
+  // works the same at /teams/intake and at buildablelabs.com/intake (the website rewrites there).
+  async rewrites() {
+    return [
+      { source: "/intake", destination: "/intake.html" },
+      { source: "/intake/", destination: "/intake.html" },
+    ];
+  },
+  async headers() {
+    const intakeHeaders = [
+      { key: "X-Robots-Tag", value: "noindex" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+    ];
+    return ["/intake", "/intake/", "/intake.html"].map((source) => ({ source, headers: intakeHeaders }));
+  },
 };
 
 export default nextConfig;
