@@ -198,3 +198,38 @@ export function stageLine(rounds: StageRound[]) {
 
 // Selected = passed the assessment.
 export const isSelected = (rounds: StageRound[]) => rounds.some((round) => round.kind === "assessment" && round.status === "passed");
+
+// What's next for someone, in a few words: shown on their row in the list and at the top of their
+// record. "act" = the team has something to do; "wait" = waiting on the candidate; "done"/"quiet" =
+// nothing to do now.
+export type NextStep = { title: string; detail: string | null; tone: "act" | "wait" | "done" | "quiet" };
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+export function nextStepFor(
+  candidate: { shelf: TalentShelf; rejected_at: string | null; hired_at: string | null },
+  rounds: StageRound[],
+  purgeOn?: (rejectedAt: string) => Date,
+): NextStep {
+  switch (candidate.shelf) {
+    case "hired":
+      return { title: "Hired", detail: candidate.hired_at ? `on ${shortDay(candidate.hired_at)}` : null, tone: "done" };
+    case "rejected":
+      return {
+        title: "Rejected",
+        detail: candidate.rejected_at && purgeOn ? `deleted for good on ${shortDay(purgeOn(candidate.rejected_at).toISOString())}` : null,
+        tone: "quiet",
+      };
+    case "later":
+      return { title: "Kept for later", detail: "bring them back when there's a role", tone: "quiet" };
+    case "new":
+      return { title: "Review their profile", detail: null, tone: "act" };
+  }
+  const current = rounds.find((round) => round.status === "current");
+  if (!current) return { title: "Choose their next step", detail: null, tone: "act" };
+  if (current.kind === "assessment") {
+    if (current.received_at) return { title: "Assessment came back", detail: `decide · ${shortDay(current.received_at)}`, tone: "act" };
+    if (current.sent_at) return { title: "Waiting for their assessment", detail: `sent ${shortDay(current.sent_at)}`, tone: "wait" };
+    return { title: "Send the assessment", detail: null, tone: "act" };
+  }
+  return { title: current.label, detail: "decide after the round", tone: "act" };
+}

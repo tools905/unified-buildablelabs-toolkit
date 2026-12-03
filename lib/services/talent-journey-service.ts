@@ -324,8 +324,8 @@ export async function getGmailStatus(supabase: SupabaseClient<any>, workspaceId:
 }
 
 // Gets the email for a step ready in Gmail: the version for their role fit, filled in. When Gmail is
-// connected with draft permission it becomes a draft there (a reply in their latest thread for every
-// email after the Assessment one, with **bold** kept); otherwise a filled-in new-email link.
+// connected with draft permission it becomes a draft there (a reply in their latest email trail when
+// there is one, with **bold** kept); otherwise a filled-in new-email link.
 export async function prepareEmail(
   supabase: SupabaseClient<any>,
   input: { workspaceId: string; candidateId: string; key: TemplateKey; fit: FitRole | null; account: string | null },
@@ -355,7 +355,8 @@ export async function prepareEmail(
       bcc,
       subject,
       text,
-      reply: input.key !== "assessment",
+      // Once there's an email trail with them, every email replies in it (the Assessment one too).
+      reply: true,
     });
     if (draft) return { url: draft.url, mode: draft.threaded ? "reply" : "draft" };
   } catch (draftError) {

@@ -7,6 +7,7 @@ import {
   mailWindowStart,
   parseAddresses,
   pickTemplate,
+  nextStepFor,
   positionAfter,
   stageLine,
   templateFor,
@@ -85,5 +86,15 @@ describe("talent journey", () => {
     expect(pickTemplate(templates, "assessment", "full_stack")?.subject).toBe("General");
     expect(pickTemplate(templates, "assessment", null)?.subject).toBe("General");
     expect(pickTemplate(templates, "offer", null)).toBeNull();
+  });
+
+  it("says what's next for each person", () => {
+    const person = (shelf: any) => ({ shelf, rejected_at: null, hired_at: null });
+    expect(nextStepFor(person("new"), [])).toMatchObject({ title: "Review their profile", tone: "act" });
+    expect(nextStepFor(person("in_process"), [round({})])).toMatchObject({ title: "Send the assessment", tone: "act" });
+    expect(nextStepFor(person("in_process"), [round({ sent_at: "2026-12-03T10:00:00Z" })])).toMatchObject({ title: "Waiting for their assessment", tone: "wait" });
+    expect(nextStepFor(person("in_process"), [round({ sent_at: "2026-12-03T10:00:00Z", received_at: "2026-12-04T10:00:00Z" })])).toMatchObject({ title: "Assessment came back", tone: "act" });
+    expect(nextStepFor(person("in_process"), [round({ status: "passed" }), round({ kind: "final", label: "Final round · Akhil", status: "current" })]).title).toBe("Final round · Akhil");
+    expect(nextStepFor(person("later"), []).tone).toBe("quiet");
   });
 });

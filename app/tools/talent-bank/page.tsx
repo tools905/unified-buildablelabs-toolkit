@@ -27,7 +27,11 @@ export default async function TalentBankPage() {
   // Keeps mail (and so the assessments' sent/back marks) current for the people being talked to now,
   // after the page has gone out.
   if (gmail && isGmailConfigured()) {
-    const active = candidates.filter((candidate) => candidate.shelf === "in_process" && candidate.email).map((candidate) => candidate.id);
+    // Everyone still in play (not rejected or hired), most recently changed first.
+    const active = candidates
+      .filter((candidate) => ["new", "in_process", "later"].includes(candidate.shelf) && candidate.email)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((candidate) => candidate.id);
     after(() => syncCandidateMail(createAdminClient(), workspace.id, active).catch((error) => console.error("talent mail sync failed", error)));
   }
 

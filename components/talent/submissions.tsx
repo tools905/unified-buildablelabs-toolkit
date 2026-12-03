@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Download, ExternalLink, Eye, FileText, Inbox, Paperclip } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Eye, FileText, Paperclip } from "lucide-react";
 import { fileLinkAction } from "@/lib/client-actions/talent-bank";
 import type { TalentSubmission } from "@/lib/services/talent-journey-service";
 import { formatBytes } from "@/lib/utils/downloads";
@@ -30,10 +30,6 @@ export function CandidateSubmissions({ submissions }: { submissions: TalentSubmi
 
   return (
     <section aria-label="What they've sent" className="space-y-3">
-      <h3 className="eyebrow flex items-center gap-1.5">
-        <Inbox className="h-3.5 w-3.5" />
-        What they&apos;ve sent · {submissions.length}
-      </h3>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
       {ordered.map(({ submission, previous }) => {
         const links = submission.fields.links ?? [];

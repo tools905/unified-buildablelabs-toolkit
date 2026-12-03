@@ -17,6 +17,7 @@ export function EmailPrompt({
   templates,
   candidate,
   drafts,
+  hasThread,
   taskId,
   onClose,
   onFinished,
@@ -27,6 +28,8 @@ export function EmailPrompt({
   candidate: TalentCandidate;
   // Gmail is connected with draft permission: follow-ups go in as replies in their thread.
   drafts: boolean;
+  // There's already an email trail with them: the email goes in as a reply in it.
+  hasThread: boolean;
   taskId: string | null;
   onClose: () => void;
   onFinished: () => void;
@@ -36,7 +39,7 @@ export function EmailPrompt({
   const [fit, setFit] = useState<FitRole | null>(candidate.fit_role);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const reply = drafts && templateKey !== "assessment";
+  const reply = drafts && hasThread;
   const template = pickTemplate(templates, templateKey, fit);
   const roleVersions = TEMPLATE_ROLES.filter((role) => role.key !== "any" && templates.some((item) => item.key === templateKey && item.fit_role === role.key && (item.subject.trim() || item.body.trim())));
   const person = { ...candidate, fit_role: fit };
@@ -145,10 +148,10 @@ export function EmailPrompt({
 
         <p className="px-4 pt-3 text-[11px] text-muted-foreground">
           {reply
-            ? "Goes in as a reply inside your latest email thread with them, saved as a Gmail draft. Check it and press Send."
+            ? "Goes in as a reply in your email trail with them, saved as a Gmail draft. Check it and press Send."
             : drafts
-              ? "Saved as a Gmail draft, formatting included. Check it and press Send."
-              : "Opens as a new Gmail email, filled in. Connect Gmail in Emails to reply inside their thread instead."}
+              ? "Starts your email trail with them as a Gmail draft. Every later email replies in this same trail."
+              : "Opens in Gmail, filled in. Once Gmail is connected, emails reply in the same trail automatically."}
         </p>
         {error ? <p className="px-4 pt-2 text-xs text-destructive">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-2 p-4">
