@@ -344,7 +344,7 @@ export function CandidateJourney({
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{item.decision.note}</p>
                 <p className="mt-0.5 text-[11px] text-quiet">
-                  {item.decision.decider?.full_name || item.decision.decider?.email || "Someone"} · {when(item.decision.created_at)}
+                  {item.decision.decider?.full_name || item.decision.decider?.email || "Talent Bank"} · {when(item.decision.created_at)}
                 </p>
               </li>
             ) : item.email ? (
