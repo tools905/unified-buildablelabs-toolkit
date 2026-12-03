@@ -181,8 +181,13 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--src", help="event tag, added as ?src= (e.g. tie-delhi)")
     parser.add_argument("--url", default=BASE_URL)
+    parser.add_argument("--square", action="store_true", help="just the code (for print or the admin page), not the phone screen")
     args = parser.parse_args()
     link = f"{args.url}?src={args.src}" if args.src else args.url
-    build(link, args.out.expanduser(), args.src)
+    if args.square:
+        args.out.expanduser().parent.mkdir(parents=True, exist_ok=True)
+        qr_image(link, 1024).convert("RGB").save(args.out.expanduser(), "PNG", optimize=True)
+    else:
+        build(link, args.out.expanduser(), args.src)
     verify(args.out.expanduser(), link)
     print(f"Saved {args.out}")

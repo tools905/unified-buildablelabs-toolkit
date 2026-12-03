@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { InviteCard } from "@/components/event-intake/invite-card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireUser } from "@/lib/auth/require-user";
@@ -40,6 +41,7 @@ export default async function EventIntakePage() {
           </>
         }
       />
+      <InviteCard />
       <p className="mb-4 text-sm text-muted-foreground">
         {rows.length} {rows.length === 1 ? "entry" : "entries"}
         {sources.length ? ` · ${sources.join(", ")}` : ""}
