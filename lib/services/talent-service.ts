@@ -334,6 +334,7 @@ export async function submitApplication(
       keepId: existing.id,
       fromId: input.candidateId,
       files,
+      email: answers.email.toLowerCase(),
       fields: {
         full_name: answers.fullName,
         phone: answers.phone ?? null,
@@ -373,6 +374,23 @@ export async function submitApplication(
     return { ok: false as const, message: "We couldn't save your application. Please try again." };
   }
   await addFiles(admin, workspaceId, input.candidateId, files);
+  const { data: fileRows } = await admin.from("talent_files").select("id").eq("candidate_id", input.candidateId);
+  await admin.from("talent_submissions").insert({
+    candidate_id: input.candidateId,
+    workspace_id: workspaceId,
+    kind: "application",
+    fields: {
+      full_name: answers.fullName,
+      email: answers.email.toLowerCase(),
+      phone: answers.phone ?? null,
+      role: answers.role ?? null,
+      location: answers.location ?? null,
+      linkedin_url: answers.linkedinUrl ?? null,
+      links: answers.links,
+      answers: { built: answers.built ?? null, why: answers.why ?? null },
+    },
+    file_ids: (fileRows ?? []).map((file: { id: string }) => file.id),
+  });
   await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length }).catch((emailError) =>
     console.error("talent application email failed", emailError),
   );
@@ -418,7 +436,14 @@ type ApplicationFields = {
 // what changed. Their shelf and journey stay as they were. Returns the note.
 export async function absorbApplication(
   admin: SupabaseClient<any>,
-  input: { workspaceId: string; keepId: string; fromId: string; files: { path: string; name: string; kind: "resume" | "work"; size: number }[]; fields: ApplicationFields },
+  input: {
+    workspaceId: string;
+    keepId: string;
+    fromId: string;
+    files: { path: string; name: string; kind: "resume" | "work"; size: number }[];
+    fields: ApplicationFields;
+    email?: string | null;
+  },
 ) {
   const { data: current, error } = await admin.from("talent_candidates").select(SELECT).eq("id", input.keepId).single();
   if (error) throw error;
@@ -470,6 +495,10 @@ export async function absorbApplication(
   const otherFiles = moved.filter((file) => file.kind === "work").length;
   if (otherFiles) changes.push(`${otherFiles} work file${otherFiles === 1 ? "" : "s"}`);
   await addFiles(admin, input.workspaceId, input.keepId, moved);
+  const { data: movedRows } = moved.length
+    ? await admin.from("talent_files").select("id").eq("candidate_id", input.keepId).in("storage_path", moved.map((file) => file.path))
+    : { data: [] };
+  const { data: currentRound } = await admin.from("talent_rounds").select("label").eq("candidate_id", input.keepId).eq("status", "current").maybeSingle();
 
   patch.updated_at = new Date().toISOString();
   const { error: updateError } = await admin.from("talent_candidates").update(patch).eq("id", input.keepId);
@@ -477,6 +506,16 @@ export async function absorbApplication(
 
   const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   const note = `Applied again through the form on ${day}. ${changes.length ? `Updated: ${changes.join(", ")}.` : "Nothing new in it."} Their earlier record was kept, so there's no second entry.`;
+  // Exactly what they sent this time, kept on its own (see Submissions on their record).
+  await admin.from("talent_submissions").insert({
+    candidate_id: input.keepId,
+    workspace_id: input.workspaceId,
+    kind: "reapplication",
+    fields: { ...input.fields, email: input.email ?? person.email },
+    file_ids: (movedRows ?? []).map((file: { id: string }) => file.id),
+    during_stage: person.shelf === "in_process" ? currentRound?.label ?? null : null,
+    note: changes.length ? `New in it: ${changes.join(", ")}.` : "Nothing new in it.",
+  });
   await admin.from("talent_decisions").insert({
     candidate_id: input.keepId,
     workspace_id: input.workspaceId,

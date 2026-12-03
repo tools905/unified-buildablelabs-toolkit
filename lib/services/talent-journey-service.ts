@@ -37,11 +37,28 @@ export type TalentEmail = {
   sent_at: string;
 };
 
+export type TalentSubmission = {
+  id: string;
+  kind: "application" | "reapplication";
+  fields: {
+    role?: string | null;
+    location?: string | null;
+    phone?: string | null;
+    linkedin_url?: string | null;
+    links?: string[];
+    answers?: { built?: string | null; why?: string | null };
+  };
+  during_stage: string | null;
+  note: string | null;
+  created_at: string;
+  files: { id: string; kind: "resume" | "work"; file_name: string; size_bytes: number }[];
+};
+
 export type EmailTemplate = { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
 export type EmailTask = { id: string; key: TemplateKey; status: "pending" | "opened" | "skipped"; created_at: string };
 
 export async function getJourney(supabase: SupabaseClient<any>, candidateId: string) {
-  const [rounds, decisions, emails, tasks] = await Promise.all([
+  const [rounds, decisions, emails, tasks, submissions] = await Promise.all([
     supabase.from("talent_rounds").select(ROUND_SELECT).eq("candidate_id", candidateId).order("position"),
     supabase
       .from("talent_decisions")
@@ -54,8 +71,14 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
       .eq("candidate_id", candidateId)
       .order("sent_at"),
     supabase.from("talent_email_tasks").select("id, key, status, created_at").eq("candidate_id", candidateId).eq("status", "pending").order("created_at"),
+    supabase.from("talent_submissions").select("id, kind, fields, file_ids, during_stage, note, created_at").eq("candidate_id", candidateId).order("created_at"),
   ]);
-  for (const result of [rounds, decisions, emails, tasks]) if (result.error) throw result.error;
+  for (const result of [rounds, decisions, emails, tasks, submissions]) if (result.error) throw result.error;
+  const fileIds = [...new Set((submissions.data ?? []).flatMap((submission: { file_ids: string[] }) => submission.file_ids ?? []))];
+  const { data: files } = fileIds.length
+    ? await supabase.from("talent_files").select("id, kind, file_name, size_bytes").in("id", fileIds)
+    : { data: [] as { id: string; kind: "resume" | "work"; file_name: string; size_bytes: number }[] };
+  const fileById = new Map((files ?? []).map((file) => [file.id, file]));
   return {
     rounds: (rounds.data ?? []).map((round) => ({ ...round, position: Number(round.position) })) as TalentRound[],
     decisions: (decisions.data ?? []).map((decision) => ({
@@ -64,6 +87,10 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
     })) as TalentDecision[],
     emails: (emails.data ?? []) as TalentEmail[],
     tasks: (tasks.data ?? []) as EmailTask[],
+    submissions: (submissions.data ?? []).map(({ file_ids, ...submission }: { file_ids: string[] } & Record<string, unknown>) => ({
+      ...submission,
+      files: (file_ids ?? []).map((id) => fileById.get(id)).filter(Boolean),
+    })) as TalentSubmission[],
   };
 }
 
