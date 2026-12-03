@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Mail, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
+import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Mail, MoreHorizontal, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CandidateForm } from "@/components/talent/candidate-form";
@@ -10,12 +10,13 @@ import { FormLinkDialog } from "@/components/talent/form-link-dialog";
 import { ImportDialog } from "@/components/talent/import-dialog";
 import { EmailTemplatesDialog, type GmailStatus } from "@/components/talent/email-templates-dialog";
 import type { EmailTemplate } from "@/lib/services/talent-journey-service";
-import { stageLine } from "@/lib/utils/talent-journey";
+import { nextStepFor, type NextStep } from "@/lib/utils/talent-journey";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar } from "@/components/talent/avatar";
 import { FitChip } from "@/components/talent/fit-chip";
 import { exportTalentAction } from "@/lib/client-actions/talent-bank";
 import type { TalentCandidate } from "@/lib/services/talent-service";
-import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, purgeDate, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";
 
 type View = { kind: "shelf"; shelf: Exclude<TalentShelf, "hired"> } | { kind: "selected" } | { kind: "hired" } | { kind: "emails" };
@@ -135,53 +136,76 @@ export function TalentBank({
         })}
       </div>
 
-      {/* Quiet views and filters on top of the shelves, with Excel on the right. */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" aria-pressed={view.kind === "selected"} onClick={() => setView(view.kind === "selected" ? { kind: "shelf", shelf: "new" } : { kind: "selected" })} className={pill(view.kind === "selected")}>
+      {/* One row: find someone, narrow the list, add someone. Everything else is under More. */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, role, city or email" className="pl-9" />
+        </div>
+        <select value={fit} onChange={(event) => setFit(event.target.value as FitRole | "unset" | "")} aria-label="Role fit" className={cn(pill(Boolean(fit)), "h-9 bg-background py-0 pr-2")}>
+          <option value="">All roles</option>
+          {FIT_ROLES.map((role) => (
+            <option key={role.key} value={role.key}>
+              {role.label}
+            </option>
+          ))}
+          <option value="unset">Not set</option>
+        </select>
+        <button type="button" aria-pressed={view.kind === "selected"} onClick={() => setView(view.kind === "selected" ? { kind: "shelf", shelf: "new" } : { kind: "selected" })} className={cn(pill(view.kind === "selected"), "h-9")}>
           <Star className={cn("h-3.5 w-3.5", counts.selected ? "fill-amber-400 text-amber-400" : "")} />
           Selected <span className="tabular-nums text-muted-foreground">{counts.selected}</span>
         </button>
+        <button type="button" aria-pressed={view.kind === "hired"} onClick={() => setView(view.kind === "hired" ? { kind: "shelf", shelf: "new" } : { kind: "hired" })} className={cn(pill(view.kind === "hired"), "h-9")}>
+          <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
+          Hired <span className="tabular-nums text-muted-foreground">{counts.hired}</span>
+        </button>
         {counts.emails || view.kind === "emails" ? (
-          <button type="button" aria-pressed={view.kind === "emails"} onClick={() => setView(view.kind === "emails" ? { kind: "shelf", shelf: "new" } : { kind: "emails" })} className={pill(view.kind === "emails")}>
+          <button type="button" aria-pressed={view.kind === "emails"} onClick={() => setView(view.kind === "emails" ? { kind: "shelf", shelf: "new" } : { kind: "emails" })} className={cn(pill(view.kind === "emails"), "h-9")}>
             <Mail className="h-3.5 w-3.5 text-primary-hover" />
             Emails to send <span className="tabular-nums text-muted-foreground">{counts.emails}</span>
           </button>
         ) : null}
-        <button type="button" aria-pressed={view.kind === "hired"} onClick={() => setView(view.kind === "hired" ? { kind: "shelf", shelf: "new" } : { kind: "hired" })} className={pill(view.kind === "hired")}>
-          <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />
-          Hired <span className="tabular-nums text-muted-foreground">{counts.hired}</span>
-        </button>
-        <select value={fit} onChange={(event) => setFit(event.target.value as FitRole | "unset" | "")} aria-label="Role fit" className={cn(pill(Boolean(fit)), "h-[30px] bg-background py-0 pr-2")}>
-          <option value="">All role fits</option>
-          {FIT_ROLES.map((role) => (
-            <option key={role.key} value={role.key}>
-              {role.key === "other" ? "Other roles" : role.label}
-            </option>
-          ))}
-          <option value="unset">Role fit not set</option>
-        </select>
-        <span className="ml-auto flex items-center gap-2">
-          <span className="flex border border-border p-0.5" role="group" aria-label="Layout">
-            <button type="button" aria-pressed={layout === "list"} aria-label="List" onClick={() => chooseLayout("list")} className={cn("p-1.5", layout === "list" ? "bg-muted text-foreground" : "text-muted-foreground")}>
-              <Rows3 className="h-4 w-4" />
-            </button>
-            <button type="button" aria-pressed={layout === "cards"} aria-label="Cards" onClick={() => chooseLayout("cards")} className={cn("p-1.5", layout === "cards" ? "bg-muted text-foreground" : "text-muted-foreground")}>
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-          </span>
-          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDialog("emails")}>
-            <Mail className={cn("h-4 w-4", gmail.email ? "text-emerald-300" : "")} />
-            Emails
-          </Button>
-          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setDialog("import")}>
-            <FileSpreadsheet className="h-4 w-4" />
-            Import
-          </Button>
-          <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={exporting} onClick={() => void exportExcel()}>
-            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Export
-          </Button>
+        <span className="flex h-9 items-center border border-border p-0.5" role="group" aria-label="Layout">
+          <button type="button" aria-pressed={layout === "list"} aria-label="List" onClick={() => chooseLayout("list")} className={cn("p-1.5", layout === "list" ? "bg-muted text-foreground" : "text-muted-foreground")}>
+            <Rows3 className="h-4 w-4" />
+          </button>
+          <button type="button" aria-pressed={layout === "cards"} aria-label="Cards" onClick={() => chooseLayout("cards")} className={cn("p-1.5", layout === "cards" ? "bg-muted text-foreground" : "text-muted-foreground")}>
+            <LayoutGrid className="h-4 w-4" />
+          </button>
         </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" className="gap-1.5">
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+              More
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuItem onSelect={() => setDialog("link")} className="gap-2">
+              <Link2 className="h-4 w-4" />
+              Application link
+              <span className={cn("ml-auto text-[11px]", formLink?.active ? "text-emerald-300" : "text-muted-foreground")}>{formLink?.active ? "On" : "Off"}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDialog("emails")} className="gap-2">
+              <Mail className="h-4 w-4" />
+              Email templates and Gmail
+              <span className={cn("ml-auto text-[11px]", gmail.email ? "text-emerald-300" : "text-muted-foreground")}>{gmail.email ? "On" : "Off"}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setDialog("import")} className="gap-2">
+              <FileSpreadsheet className="h-4 w-4" />
+              Import a spreadsheet
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportExcel()} className="gap-2">
+              <Download className="h-4 w-4" />
+              Export to Excel
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button type="button" className="gap-2" onClick={() => setDialog("add")}>
+          <UserPlus className="h-4 w-4" />
+          Add candidate
+        </Button>
       </div>
       {exportError ? <p className="mt-2 text-xs text-destructive">{exportError}</p> : null}
       {gmailNotice ? (
@@ -192,22 +216,6 @@ export function TalentBank({
           </button>
         </p>
       ) : null}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[14rem] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search everyone: name, role, city, email…" className="pl-9" />
-        </div>
-        <Button type="button" variant="outline" className="gap-2" onClick={() => setDialog("link")}>
-          <Link2 className="h-4 w-4" />
-          Application link
-          <span className={cn("h-1.5 w-1.5 rounded-full", formLink?.active ? "bg-emerald-400" : "bg-quiet")} aria-label={formLink?.active ? "on" : "off"} />
-        </Button>
-        <Button type="button" className="gap-2" onClick={() => setDialog("add")}>
-          <UserPlus className="h-4 w-4" />
-          Add candidate
-        </Button>
-      </div>
 
       <p className="mt-4 text-xs text-muted-foreground">
         {searching
@@ -240,12 +248,7 @@ export function TalentBank({
                       {c.email && c.email_tasks.length ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary-hover" aria-label="Email to send" /> : null}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
-                    {c.shelf === "in_process" && stageLine(c.rounds) ? (
-                      <span className="mt-0.5 flex items-center gap-1 text-[11px] text-primary-hover">
-                        <span className="h-1.5 w-1.5 rounded-full bg-primary-hover" />
-                        {stageLine(c.rounds)}
-                      </span>
-                    ) : null}
+                    <NextLine step={nextStepFor(c, c.rounds, purgeDate)} />
                   </span>
                   <span className="hidden min-w-0 md:block">
                     {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-xs text-quiet">Role fit not set</span>}
@@ -300,12 +303,9 @@ export function TalentBank({
                       <span className="block truncate text-xs text-muted-foreground">{c.role || "No role given"}</span>
                     </span>
                   </span>
-                  {c.shelf === "in_process" && stageLine(c.rounds) ? (
-                    <span className="mt-2 flex items-center gap-1 text-[11px] text-primary-hover">
-                      <span className="h-1.5 w-1.5 rounded-full bg-primary-hover" />
-                      {stageLine(c.rounds)}
-                    </span>
-                  ) : null}
+                  <span className="mt-2 block">
+                    <NextLine step={nextStepFor(c, c.rounds, purgeDate)} />
+                  </span>
                   <span className="mt-3 min-h-[22px]">
                     {c.fit_role ? <FitChip fit={c.fit_role} other={c.fit_role_other} /> : <span className="text-[11px] text-quiet">Role fit not set</span>}
                   </span>
@@ -348,5 +348,24 @@ export function TalentBank({
       {dialog === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "emails" ? <EmailTemplatesDialog templates={templates} gmail={gmail} onClose={() => setDialog(null)} /> : null}
     </div>
+  );
+}
+
+// One line under a name: what's next for them, coloured by who it's waiting on.
+function NextLine({ step }: { step: NextStep }) {
+  return (
+    <span
+      className={cn(
+        "mt-0.5 flex min-w-0 items-center gap-1.5 text-xs",
+        step.tone === "act" ? "text-primary-hover" : step.tone === "wait" ? "text-amber-300/90" : step.tone === "done" ? "text-emerald-300" : "text-muted-foreground",
+      )}
+      suppressHydrationWarning
+    >
+      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", step.tone === "act" ? "bg-primary-hover" : step.tone === "wait" ? "bg-amber-400" : step.tone === "done" ? "bg-emerald-400" : "bg-quiet")} />
+      <span className="truncate">
+        {step.title}
+        {step.detail ? <span className="text-muted-foreground"> · {step.detail}</span> : null}
+      </span>
+    </span>
   );
 }
