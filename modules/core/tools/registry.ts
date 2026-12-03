@@ -13,7 +13,8 @@ export type ToolkitToolSlug =
   | "meetings"
   | "newsletter"
   | "content-board"
-  | "talent-bank";
+  | "talent-bank"
+  | "event-intake";
 
 export type ToolkitToolGroup = "company" | "content";
 
@@ -97,6 +98,15 @@ export const toolkitTools: ToolkitTool[] = [
     description: "Keep promising candidates, their resumes and work, and collect applications through one link.",
     enabled: true,
     // Admins only: hidden from members on the Dashboard and in the sidebar, and the pages refuse them.
+    adminOnly: true,
+    group: "company",
+  },
+  {
+    name: "Event Intake",
+    slug: "event-intake",
+    description: "People met at events, from the QR form at buildablelabs.com/intake. Download as Excel or CSV.",
+    enabled: true,
+    // Admins only, like Talent Bank: visitors' contact details.
     adminOnly: true,
     group: "company",
   },
