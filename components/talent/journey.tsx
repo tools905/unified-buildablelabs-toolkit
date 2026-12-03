@@ -20,7 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmailPrompt } from "@/components/talent/email-prompt";
 import { addRoundAction, decideAction, markAssessmentAction, removeRoundAction } from "@/lib/client-actions/talent-bank";
-import type { EmailTask, EmailTemplate, TalentEmail } from "@/lib/services/talent-journey-service";
+import type { EmailTask, EmailTemplate, TalentEmail, TalentSubmission } from "@/lib/services/talent-journey-service";
+import { CandidateSubmissions } from "@/components/talent/submissions";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
@@ -40,7 +41,7 @@ import {
   type Verdict,
 } from "@/lib/utils/talent-journey";
 
-type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[] };
+type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[]; submissions: TalentSubmission[] };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -299,6 +300,9 @@ export function CandidateJourney({
           ) : null}
         </div>
       ) : null}
+
+      {/* Everything they've sent through the form, each time on its own. */}
+      {journey?.submissions?.length ? <CandidateSubmissions submissions={journey.submissions} /> : null}
 
       {/* Emails a decision called for: optional work, until someone opens or skips them. */}
       {journey?.tasks.length && candidate.email ? (
