@@ -35,6 +35,7 @@ export function ApplyForm({ token }: { token: string }) {
   const [phase, setPhase] = useState<"form" | "sending" | "done">("form");
   const [log, setLog] = useState<string[]>([]);
   const [reference, setReference] = useState("");
+  const [updated, setUpdated] = useState(false);
   const startedAt = useRef(0);
   const resumeInput = useRef<HTMLInputElement>(null);
   const workInput = useRef<HTMLInputElement>(null);
@@ -101,6 +102,7 @@ export function ApplyForm({ token }: { token: string }) {
       if (!result.ok) throw new Error(result.message);
       say("Transmitted");
       setReference(result.reference);
+      setUpdated(Boolean(result.updated));
       setTimeout(() => setPhase("done"), 700);
     } catch (sendError) {
       setPhase("form");
@@ -139,10 +141,14 @@ export function ApplyForm({ token }: { token: string }) {
               <Check className="h-7 w-7" />
             </span>
           </div>
-          <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.3em] text-[#275bff]">Application received</p>
-          <h1 className="mt-4 font-serif text-4xl italic leading-tight sm:text-5xl">Signal received{first ? `, ${first}` : ""}.</h1>
+          <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.3em] text-[#275bff]">{updated ? "Application updated" : "Application received"}</p>
+          <h1 className="mt-4 font-serif text-4xl italic leading-tight sm:text-5xl">
+            {updated ? `Good to hear from you again${first ? `, ${first}` : ""}.` : `Signal received${first ? `, ${first}` : ""}.`}
+          </h1>
           <p className="mt-5 text-[#9aa1b2]">
-            A person on our team reads every application. If there&apos;s a fit now, we&apos;ll reach out. If not yet, strong profiles stay with us for the roles that come next.
+            {updated
+              ? "You were already with us, so we've added this to your existing application instead of starting a new one. If we've emailed you, just reply to that email."
+              : "A person on our team reads every application. If there's a fit now, we'll reach out. If not yet, strong profiles stay with us for the roles that come next."}
           </p>
           <div className="mx-auto mt-8 inline-flex items-center gap-3 border border-[#275bff]/40 bg-[#0b3fde]/10 px-5 py-3">
             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#7a8296]">Your reference</span>

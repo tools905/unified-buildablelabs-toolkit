@@ -6,7 +6,7 @@ import { readPdfText } from "@/lib/mcp/pdf-pages";
 import { isOpenRouterConfigured, requestOpenRouterJson } from "@/lib/services/openrouter-service";
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
-import { ACCEPTED_FILES, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { ACCEPTED_FILES, emailKey, phoneKey, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { isSelected, type StageRound, type TemplateKey } from "@/lib/utils/talent-journey";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
 
@@ -324,6 +324,32 @@ export async function submitApplication(
   const files = checkUploads(workspaceId, input.candidateId, input.files.map((file) => ({ ...file, size: sizes.get(file.path) ?? 0 }))).filter((file) => sizes.has(file.path));
 
   const answers = parsed.data;
+
+  // Someone already in Talent Bank (same email, or same phone) applying again: their existing record
+  // is updated, never a second one.
+  const existing = await findExisting(admin, workspaceId, answers.email, answers.phone ?? null);
+  if (existing) {
+    const changed = await absorbApplication(admin, {
+      workspaceId,
+      keepId: existing.id,
+      fromId: input.candidateId,
+      files,
+      fields: {
+        full_name: answers.fullName,
+        phone: answers.phone ?? null,
+        role: answers.role ?? null,
+        location: answers.location ?? null,
+        linkedin_url: answers.linkedinUrl ?? null,
+        links: answers.links,
+        answers: { built: answers.built ?? null, why: answers.why ?? null },
+      },
+    });
+    await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length, again: changed }).catch((emailError) =>
+      console.error("talent application email failed", emailError),
+    );
+    return { ok: true as const, reference: `BL-${existing.reference_code}`, updated: true };
+  }
+
   const { data: row, error } = await admin
     .from("talent_candidates")
     .insert({
@@ -350,10 +376,118 @@ export async function submitApplication(
   await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length }).catch((emailError) =>
     console.error("talent application email failed", emailError),
   );
-  return { ok: true as const, reference: `BL-${row.reference_code}` };
+  return { ok: true as const, reference: `BL-${row.reference_code}`, updated: false };
 }
 
-async function emailAdmins(admin: SupabaseClient<any>, workspaceId: string, applicant: { name: string; role: string | null; files: number }) {
+// The person already in Talent Bank with this email, or else this phone number (last 10 digits).
+// With more than one, the one added first.
+export async function findExisting(admin: SupabaseClient<any>, workspaceId: string, email: string | null, phone: string | null) {
+  const byEmail = emailKey(email);
+  if (byEmail) {
+    const { data } = await admin
+      .from("talent_candidates")
+      .select("id, reference_code, created_at")
+      .eq("workspace_id", workspaceId)
+      .ilike("email", byEmail.replace(/[\\%_]/g, (char) => `\\${char}`))
+      .order("created_at")
+      .limit(1);
+    if (data?.length) return data[0] as { id: string; reference_code: string };
+  }
+  const byPhone = phoneKey(phone);
+  if (byPhone) {
+    const { data } = await admin.from("talent_candidates").select("id, reference_code, phone, created_at").eq("workspace_id", workspaceId).ilike("phone", `%${byPhone.slice(-4)}%`).order("created_at");
+    const match = (data ?? []).find((row: { phone: string | null }) => phoneKey(row.phone) === byPhone);
+    if (match) return match as { id: string; reference_code: string };
+  }
+  return null;
+}
+
+type ApplicationFields = {
+  full_name: string;
+  phone: string | null;
+  role: string | null;
+  location: string | null;
+  linkedin_url: string | null;
+  links: string[];
+  answers: { built: string | null; why: string | null };
+};
+
+// Folds a repeat application (or a duplicate record) into the person's existing record: new details
+// replace old ones only where something was given, links are added, files move across (a new resume
+// becomes their resume; the old one is kept as an earlier resume), and a note on their journey says
+// what changed. Their shelf and journey stay as they were. Returns the note.
+export async function absorbApplication(
+  admin: SupabaseClient<any>,
+  input: { workspaceId: string; keepId: string; fromId: string; files: { path: string; name: string; kind: "resume" | "work"; size: number }[]; fields: ApplicationFields },
+) {
+  const { data: current, error } = await admin.from("talent_candidates").select(SELECT).eq("id", input.keepId).single();
+  if (error) throw error;
+  const person = current as unknown as TalentCandidate;
+  const changes: string[] = [];
+  const patch: Record<string, unknown> = {};
+  for (const [field, label] of [
+    ["phone", "phone"],
+    ["role", "role"],
+    ["location", "city"],
+    ["linkedin_url", "LinkedIn"],
+  ] as const) {
+    const value = input.fields[field];
+    if (value && value !== person[field]) {
+      patch[field] = value;
+      changes.push(label);
+    }
+  }
+  const links = [...new Set([...(person.links ?? []), ...input.fields.links])];
+  if (links.length > (person.links ?? []).length) {
+    patch.links = links;
+    changes.push(`${links.length - (person.links ?? []).length} new link${links.length - (person.links ?? []).length === 1 ? "" : "s"}`);
+  }
+  const answers = {
+    built: input.fields.answers.built || person.answers?.built || null,
+    why: input.fields.answers.why || person.answers?.why || null,
+  };
+  if (answers.built !== (person.answers?.built ?? null) || answers.why !== (person.answers?.why ?? null)) {
+    patch.answers = answers;
+    changes.push("their answers");
+  }
+
+  // Files: moved from the folder the repeat application used into this person's folder.
+  const moved: UploadedFile[] = [];
+  for (const file of input.files) {
+    const name = file.path.split("/").pop()!;
+    const to = `${input.workspaceId}/${input.keepId}/again-${Date.now().toString(36)}-${name}`;
+    const { error: moveError } = await admin.storage.from(TALENT_BUCKET).move(file.path, to);
+    if (!moveError) moved.push({ path: to, name: file.name, size: file.size, kind: file.kind });
+  }
+  if (moved.some((file) => file.kind === "resume")) {
+    const old = person.files.filter((file) => file.kind === "resume");
+    if (old.length) {
+      await admin.from("talent_files").update({ kind: "work" }).in("id", old.map((file) => file.id));
+      for (const file of old) await admin.from("talent_files").update({ file_name: `Earlier resume - ${file.file_name}`.slice(0, 200) }).eq("id", file.id);
+    }
+    changes.push("a new resume");
+  }
+  const otherFiles = moved.filter((file) => file.kind === "work").length;
+  if (otherFiles) changes.push(`${otherFiles} work file${otherFiles === 1 ? "" : "s"}`);
+  await addFiles(admin, input.workspaceId, input.keepId, moved);
+
+  patch.updated_at = new Date().toISOString();
+  const { error: updateError } = await admin.from("talent_candidates").update(patch).eq("id", input.keepId);
+  if (updateError) throw updateError;
+
+  const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  const note = `Applied again through the form on ${day}. ${changes.length ? `Updated: ${changes.join(", ")}.` : "Nothing new in it."} Their earlier record was kept, so there's no second entry.`;
+  await admin.from("talent_decisions").insert({
+    candidate_id: input.keepId,
+    workspace_id: input.workspaceId,
+    stage_label: "Applied again",
+    verdict: "note",
+    note,
+  });
+  return note;
+}
+
+async function emailAdmins(admin: SupabaseClient<any>, workspaceId: string, applicant: { name: string; role: string | null; files: number; again?: string }) {
   const { data: admins } = await admin
     .from("workspace_members")
     .select("profile:profiles!workspace_members_user_id_fkey(full_name, email)")
@@ -375,8 +509,12 @@ async function emailAdmins(admin: SupabaseClient<any>, workspaceId: string, appl
       const first = profile.full_name?.split(/\s+/)[0] || "there";
       return sendEmail(admin, {
         to: profile.email,
-        subject: `New application: ${applicant.name}${applicant.role ? ` (${applicant.role})` : ""}`,
-        html: `<p>Hi ${escape(first)},</p><p><strong>${escape(applicant.name)}</strong> applied through the Talent Bank link${applicant.role ? ` for <strong>${escape(applicant.role)}</strong>` : ""}${applicant.files ? `, with ${applicant.files} ${applicant.files === 1 ? "file" : "files"}` : ""}.</p><p>They're on the New shelf.</p><p><a href="${url}" style="background:#1f6f5b;color:#fff;padding:10px 14px;border-radius:6px;text-decoration:none">Open Talent Bank</a></p><p style="color:#666;font-size:12px">Sent by ${PRODUCT_NAME} to admins when someone applies.</p>`,
+        subject: applicant.again ? `Applied again: ${applicant.name}` : `New application: ${applicant.name}${applicant.role ? ` (${applicant.role})` : ""}`,
+        html:
+          (applicant.again
+            ? `<p>Hi ${escape(first)},</p><p><strong>${escape(applicant.name)}</strong> was already in Talent Bank and sent the application form again. Their existing record was updated; there's no second entry.</p><p>${escape(applicant.again)}</p>`
+            : `<p>Hi ${escape(first)},</p><p><strong>${escape(applicant.name)}</strong> applied through the Talent Bank link${applicant.role ? ` for <strong>${escape(applicant.role)}</strong>` : ""}${applicant.files ? `, with ${applicant.files} ${applicant.files === 1 ? "file" : "files"}` : ""}.</p><p>They're on the New shelf.</p>`) +
+          `<p><a href="${url}" style="background:#1f6f5b;color:#fff;padding:10px 14px;border-radius:6px;text-decoration:none">Open Talent Bank</a></p><p style="color:#666;font-size:12px">Sent by ${PRODUCT_NAME} to admins when someone applies.</p>`,
         type: "talent_application",
         workspaceId,
       });
