@@ -86,10 +86,12 @@ export async function createCandidate(
   input: { workspaceId: string; userId: string; candidateId?: string; fields: CandidateInput; files?: UploadedFile[] },
 ) {
   const fields = candidateSchema.parse(input.fields);
+  await refuseDuplicate(supabase, input.workspaceId, fields.email ?? null, fields.phone ?? null);
   const id = input.candidateId ?? randomUUID();
   const { error } = await supabase
     .from("talent_candidates")
     .insert({ id, workspace_id: input.workspaceId, created_by: input.userId, added_via: "manual", ...toRow(fields) });
+  if (error?.code === "23505") throw new Error("Someone with this email is already in Talent Bank. Search for them instead.");
   if (error) throw error;
   await addFiles(supabase, input.workspaceId, id, input.files ?? []);
   return id;
@@ -101,7 +103,16 @@ export async function updateCandidate(supabase: SupabaseClient<any>, candidateId
     .from("talent_candidates")
     .update({ ...toRow(fields), updated_at: new Date().toISOString() })
     .eq("id", candidateId);
+  if (error?.code === "23505") throw new Error("Someone else in Talent Bank already has this email.");
   if (error) throw error;
+}
+
+// Adding someone by hand who is already in Talent Bank (same email or phone) is refused, with who it is.
+async function refuseDuplicate(supabase: SupabaseClient<any>, workspaceId: string, email: string | null, phone: string | null) {
+  const existing = await findExisting(supabase, workspaceId, email, phone);
+  if (!existing) return;
+  const { data } = await supabase.from("talent_candidates").select("full_name").eq("id", existing.id).maybeSingle();
+  throw new Error(`${data?.full_name ?? "Someone"} is already in Talent Bank with this email or phone. Search for them instead.`);
 }
 
 export async function addFiles(supabase: SupabaseClient<any>, workspaceId: string, candidateId: string, files: UploadedFile[]) {
@@ -369,6 +380,29 @@ export async function submitApplication(
     })
     .select("reference_code")
     .single();
+  if (error?.code === "23505") {
+    // Sent twice at the same moment: the first one is in, so this one joins it.
+    const first = await findExisting(admin, workspaceId, answers.email, answers.phone ?? null);
+    if (first) {
+      await absorbApplication(admin, {
+        workspaceId,
+        keepId: first.id,
+        fromId: input.candidateId,
+        files,
+        email: answers.email.toLowerCase(),
+        fields: {
+          full_name: answers.fullName,
+          phone: answers.phone ?? null,
+          role: answers.role ?? null,
+          location: answers.location ?? null,
+          linkedin_url: answers.linkedinUrl ?? null,
+          links: answers.links,
+          answers: { built: answers.built ?? null, why: answers.why ?? null },
+        },
+      });
+      return { ok: true as const, reference: `BL-${first.reference_code}`, updated: true };
+    }
+  }
   if (error) {
     console.error("talent application not saved", error);
     return { ok: false as const, message: "We couldn't save your application. Please try again." };
@@ -476,9 +510,16 @@ export async function absorbApplication(
     changes.push("their answers");
   }
 
-  // Files: moved from the folder the repeat application used into this person's folder.
+  // Files: moved from the folder the repeat application used into this person's folder. A file they
+  // already have (same name and size) isn't added twice.
   const moved: UploadedFile[] = [];
+  const repeats: string[] = [];
   for (const file of input.files) {
+    const known = person.files.some((have) => have.size_bytes === file.size && have.file_name.replace(/^Earlier resume - /, "") === file.name);
+    if (known) {
+      repeats.push(file.name);
+      continue;
+    }
     const name = file.path.split("/").pop()!;
     const to = `${input.workspaceId}/${input.keepId}/again-${Date.now().toString(36)}-${name}`;
     const { error: moveError } = await admin.storage.from(TALENT_BUCKET).move(file.path, to);
@@ -494,6 +535,7 @@ export async function absorbApplication(
   }
   const otherFiles = moved.filter((file) => file.kind === "work").length;
   if (otherFiles) changes.push(`${otherFiles} work file${otherFiles === 1 ? "" : "s"}`);
+  if (repeats.length) changes.push(`the same ${repeats.length === 1 ? "file" : "files"} again (${repeats.join(", ")}), not added twice`);
   await addFiles(admin, input.workspaceId, input.keepId, moved);
   const { data: movedRows } = moved.length
     ? await admin.from("talent_files").select("id").eq("candidate_id", input.keepId).in("storage_path", moved.map((file) => file.path))
@@ -590,4 +632,47 @@ export async function purgeTalent(admin: SupabaseClient<any>, now = new Date()) 
     }
   }
   return { rejectedRemoved: due?.length ?? 0, abandonedUploadsRemoved: abandoned };
+}
+
+// Folds a duplicate record (the same person twice, e.g. a form sent twice before duplicates were
+// caught) into the one to keep: their application is absorbed as above, their decisions and emails
+// move across (a note word-for-word the same as one already there is dropped), a role fit fills in
+// if the kept one has none, and the duplicate is deleted with its leftover files.
+export async function mergeDuplicate(admin: SupabaseClient<any>, workspaceId: string, keepId: string, dupId: string) {
+  const { data: dup, error } = await admin
+    .from("talent_candidates")
+    .select("full_name, email, phone, role, location, linkedin_url, links, answers, fit_role, fit_role_other, files:talent_files(storage_path, file_name, kind, size_bytes)")
+    .eq("id", dupId)
+    .eq("workspace_id", workspaceId)
+    .single();
+  if (error) throw error;
+  await absorbApplication(admin, {
+    workspaceId,
+    keepId,
+    fromId: dupId,
+    email: dup.email,
+    files: (dup.files ?? []).map((file: { storage_path: string; file_name: string; kind: "resume" | "work"; size_bytes: number }) => ({ path: file.storage_path, name: file.file_name, kind: file.kind, size: file.size_bytes })),
+    fields: { full_name: dup.full_name, phone: dup.phone, role: dup.role, location: dup.location, linkedin_url: dup.linkedin_url, links: dup.links ?? [], answers: dup.answers ?? { built: null, why: null } },
+  });
+  const { data: keep } = await admin.from("talent_candidates").select("fit_role").eq("id", keepId).single();
+  if (!keep?.fit_role && dup.fit_role) await admin.from("talent_candidates").update({ fit_role: dup.fit_role, fit_role_other: dup.fit_role_other }).eq("id", keepId);
+
+  const [{ data: keptNotes }, { data: dupNotes }] = await Promise.all([
+    admin.from("talent_decisions").select("note").eq("candidate_id", keepId),
+    admin.from("talent_decisions").select("id, note").eq("candidate_id", dupId),
+  ]);
+  const seen = new Set((keptNotes ?? []).map((row: { note: string }) => row.note.trim()));
+  const moveIds = (dupNotes ?? []).filter((row: { note: string }) => !seen.has(row.note.trim())).map((row: { id: string }) => row.id);
+  if (moveIds.length) await admin.from("talent_decisions").update({ candidate_id: keepId, round_id: null }).in("id", moveIds);
+
+  const { data: keptMail } = await admin.from("talent_emails").select("gmail_id").eq("candidate_id", keepId);
+  const haveMail = new Set((keptMail ?? []).map((row: { gmail_id: string }) => row.gmail_id));
+  const { data: dupMail } = await admin.from("talent_emails").select("id, gmail_id").eq("candidate_id", dupId);
+  const mailIds = (dupMail ?? []).filter((row: { gmail_id: string }) => !haveMail.has(row.gmail_id)).map((row: { id: string }) => row.id);
+  if (mailIds.length) await admin.from("talent_emails").update({ candidate_id: keepId }).in("id", mailIds);
+  await admin.from("talent_submissions").update({ candidate_id: keepId }).eq("candidate_id", dupId);
+
+  await removeFolder(admin, workspaceId, dupId);
+  const { error: deleteError } = await admin.from("talent_candidates").delete().eq("id", dupId);
+  if (deleteError) throw deleteError;
 }
