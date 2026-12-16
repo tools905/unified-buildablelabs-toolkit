@@ -120,7 +120,7 @@ export function CandidatePanel({
               <p className="font-mono text-[11px] tracking-wider text-muted-foreground">BL-{candidate.reference_code}</p>
               <h2 className="truncate text-xl font-semibold">{displayName(candidate.full_name)}</h2>
               <p className="truncate text-sm text-muted-foreground">
-                {[candidate.role || "No role given", fitLabel(candidate.fit_role, candidate.fit_role_other), candidate.location].filter(Boolean).join(" · ")}
+                {[candidate.area, candidate.role || "No role given", fitLabel(candidate.fit_role, candidate.fit_role_other), candidate.location].filter(Boolean).join(" · ")}
               </p>
             </div>
             <Button type="button" variant="ghost" size="icon" aria-label="Edit" onClick={() => setEditing(true)}>

@@ -21,14 +21,14 @@ describe("Talent Bank", () => {
     expect(storageName("My Résumé (final).PDF")).toBe("my-r-sum-final.pdf");
   });
 
-  it("needs only a name from an admin, and name, email and consent from the form", () => {
+  it("needs only a name from an admin; the form needs everything (see talent-application-required)", () => {
     expect(candidateSchema.safeParse({ fullName: "Priya" }).success).toBe(true);
     expect(candidateSchema.safeParse({ fullName: " " }).success).toBe(false);
     const parsed = candidateSchema.parse({ fullName: "Priya", email: "", links: ["github.com/p", "github.com/p", "nope"] });
     expect(parsed.email).toBeNull();
     expect(parsed.links).toEqual(["https://github.com/p"]);
     expect(applicationSchema.safeParse({ fullName: "Priya", email: "p@x.com", consent: false }).success).toBe(false);
-    expect(applicationSchema.safeParse({ fullName: "Priya", email: "p@x.com", consent: true }).success).toBe(true);
+    expect(applicationSchema.safeParse({ fullName: "Priya", email: "p@x.com", consent: true }).success).toBe(false);
   });
 });
 

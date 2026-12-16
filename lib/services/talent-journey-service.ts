@@ -41,6 +41,7 @@ export type TalentSubmission = {
   id: string;
   kind: "application" | "reapplication";
   fields: {
+    area?: string | null;
     role?: string | null;
     location?: string | null;
     phone?: string | null;

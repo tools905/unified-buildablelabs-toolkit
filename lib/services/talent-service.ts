@@ -41,6 +41,7 @@ export type TalentCandidate = {
   hired_at: string | null;
   reference_code: string;
   rejected_at: string | null;
+  area: string | null;
   created_at: string;
   updated_at: string;
   files: TalentFile[];
@@ -50,7 +51,7 @@ export type TalentCandidate = {
   email_tasks: { id: string; key: TemplateKey; status: string }[];
 };
 
-const SELECT = "id, full_name, email, phone, role, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at), email_tasks:talent_email_tasks(id, key, status)";
+const SELECT = "id, full_name, email, phone, role, area, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at), email_tasks:talent_email_tasks(id, key, status)";
 
 const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
   full_name: input.fullName,
@@ -335,6 +336,7 @@ export async function submitApplication(
   const files = checkUploads(workspaceId, input.candidateId, input.files.map((file) => ({ ...file, size: sizes.get(file.path) ?? 0 }))).filter((file) => sizes.has(file.path));
 
   const answers = parsed.data;
+  if (!files.some((file) => file.kind === "resume")) return { ok: false as const, message: "Add your resume (PDF or Word) before sending." };
 
   // Someone already in Talent Bank (same email, or same phone) applying again: their existing record
   // is updated, never a second one.
@@ -350,6 +352,7 @@ export async function submitApplication(
         full_name: answers.fullName,
         phone: answers.phone ?? null,
         role: answers.role ?? null,
+        area: answers.area,
         location: answers.location ?? null,
         linkedin_url: answers.linkedinUrl ?? null,
         links: answers.links,
@@ -371,6 +374,7 @@ export async function submitApplication(
       email: answers.email.toLowerCase(),
       phone: answers.phone ?? null,
       role: answers.role ?? null,
+      area: answers.area,
       location: answers.location ?? null,
       linkedin_url: answers.linkedinUrl ?? null,
       links: answers.links,
@@ -394,6 +398,7 @@ export async function submitApplication(
           full_name: answers.fullName,
           phone: answers.phone ?? null,
           role: answers.role ?? null,
+          area: answers.area,
           location: answers.location ?? null,
           linkedin_url: answers.linkedinUrl ?? null,
           links: answers.links,
@@ -418,6 +423,7 @@ export async function submitApplication(
       email: answers.email.toLowerCase(),
       phone: answers.phone ?? null,
       role: answers.role ?? null,
+      area: answers.area,
       location: answers.location ?? null,
       linkedin_url: answers.linkedinUrl ?? null,
       links: answers.links,
@@ -458,6 +464,7 @@ type ApplicationFields = {
   full_name: string;
   phone: string | null;
   role: string | null;
+  area?: string | null;
   location: string | null;
   linkedin_url: string | null;
   links: string[];
@@ -487,6 +494,7 @@ export async function absorbApplication(
   for (const [field, label] of [
     ["phone", "phone"],
     ["role", "role"],
+    ["area", "area"],
     ["location", "city"],
     ["linkedin_url", "LinkedIn"],
   ] as const) {

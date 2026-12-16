@@ -6,7 +6,8 @@ import { ApplyBackdrop } from "@/components/talent/apply-backdrop";
 import { fileProblem } from "@/components/talent/upload";
 import { createClient } from "@/lib/supabase/client";
 import { BASE_PATH } from "@/lib/utils/app-url";
-import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
+import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, normalizeUrl, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
+import { APPLICATION_AREAS } from "@/lib/validation/talent-schema";
 import { cn } from "@/lib/utils/cn";
 
 const STEPS = [
@@ -16,16 +17,15 @@ const STEPS = [
   { code: "04", label: "Proof of work" },
   { code: "05", label: "Intent" },
 ];
-const ROLES = ["Design", "Engineering", "AI / ML", "Content", "Growth", "Operations"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-type Answers = { fullName: string; email: string; phone: string; role: string; location: string; linkedinUrl: string; built: string; why: string };
+type Answers = { fullName: string; email: string; phone: string; area: string; role: string; location: string; linkedinUrl: string; built: string; why: string };
 
 // The application form behind Talent Bank's link: five short steps on a dark, quietly moving
 // backdrop, then the files go straight to private storage and the answers to the New shelf.
 export function ApplyForm({ token }: { token: string }) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Answers>({ fullName: "", email: "", phone: "", role: "", location: "", linkedinUrl: "", built: "", why: "" });
+  const [answers, setAnswers] = useState<Answers>({ fullName: "", email: "", phone: "", area: "", role: "", location: "", linkedinUrl: "", built: "", why: "" });
   const [links, setLinks] = useState<string[]>([""]);
   const [resume, setResume] = useState<File | null>(null);
   const [work, setWork] = useState<File[]>([]);
@@ -51,6 +51,15 @@ export function ApplyForm({ token }: { token: string }) {
   function blocker(index: number) {
     if (index === 0 && answers.fullName.trim().length < 2) return "Tell us your name to begin.";
     if (index === 1 && !EMAIL.test(answers.email.trim())) return "We need an email we can reach you on.";
+    if (index === 1 && answers.phone.replace(/\D/g, "").length < 10) return "Add a phone number we can reach you on.";
+    if (index === 2 && !answers.area) return "Pick the area you want to work in.";
+    if (index === 2 && answers.role.trim().length < 2) return "Tell us the role, in your words.";
+    if (index === 2 && answers.location.trim().length < 2) return "Add your city.";
+    if (index === 2 && !/linkedin\.com\//i.test(answers.linkedinUrl)) return "Add your LinkedIn profile link.";
+    if (index === 3 && !resume) return "Add your resume (PDF or Word).";
+    if (index === 3 && !links.some((link) => normalizeUrl(link))) return "Add at least one link to your work.";
+    if (index === 4 && answers.built.trim().length < 10) return "Tell us about something you built.";
+    if (index === 4 && answers.why.trim().length < 10) return "Tell us why BuildableLabs.";
     if (index === 4 && !consent) return "Tick the box so we can keep your details.";
     return null;
   }
@@ -256,7 +265,7 @@ export function ApplyForm({ token }: { token: string }) {
                       <input autoFocus type="email" value={answers.email} onChange={set("email")} autoComplete="email" placeholder="you@domain.com" className={input} />
                     </label>
                     <label className="block">
-                      <span className={label}>Phone · optional</span>
+                      <span className={label}>Phone</span>
                       <input type="tel" value={answers.phone} onChange={set("phone")} autoComplete="tel" placeholder="+91 98765 43210" className={input} />
                     </label>
                   </div>
@@ -265,31 +274,32 @@ export function ApplyForm({ token }: { token: string }) {
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">What do you want to build here?</h1>
                   <div className="mt-8 flex flex-wrap gap-2">
-                    {ROLES.map((role) => (
+                    {APPLICATION_AREAS.map((area) => (
                       <button
-                        key={role}
+                        key={area}
                         type="button"
-                        onClick={() => setAnswers((current) => ({ ...current, role: current.role === role ? "" : role }))}
+                        aria-pressed={answers.area === area}
+                        onClick={() => setAnswers((current) => ({ ...current, area: current.area === area ? "" : area }))}
                         className={cn(
                           "border px-4 py-2 text-sm transition-all",
-                          answers.role === role ? "border-[#275bff] bg-[#0b3fde]/30 text-white shadow-[0_0_20px_-6px_#275bff]" : "border-white/15 text-[#9aa1b2] hover:border-white/40 hover:text-white",
+                          answers.area === area ? "border-[#275bff] bg-[#0b3fde]/30 text-white shadow-[0_0_20px_-6px_#275bff]" : "border-white/15 text-[#9aa1b2] hover:border-white/40 hover:text-white",
                         )}
                       >
-                        {role}
+                        {area}
                       </button>
                     ))}
                   </div>
                   <div className="mt-8 grid gap-8 sm:grid-cols-2">
                     <label className="block sm:col-span-2">
-                      <span className={label}>Role, in your words · optional</span>
+                      <span className={label}>Role, in your words</span>
                       <input value={answers.role} onChange={set("role")} placeholder="e.g. Product designer for AI tools" className={input} />
                     </label>
                     <label className="block">
-                      <span className={label}>City · optional</span>
+                      <span className={label}>City</span>
                       <input value={answers.location} onChange={set("location")} autoComplete="address-level2" placeholder="Bengaluru" className={input} />
                     </label>
                     <label className="block">
-                      <span className={label}>LinkedIn · optional</span>
+                      <span className={label}>LinkedIn</span>
                       <input value={answers.linkedinUrl} onChange={set("linkedinUrl")} placeholder="linkedin.com/in/you" className={input} />
                     </label>
                   </div>
@@ -297,7 +307,7 @@ export function ApplyForm({ token }: { token: string }) {
               ) : step === 3 ? (
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">Show us the work.</h1>
-                  <p className="mt-4 max-w-lg text-[#9aa1b2]">A resume, and anything that shows how you think: a portfolio, a repo, a live product. All optional, all private.</p>
+                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Your resume, and at least one link that shows how you think: a portfolio, a repo, a live product. All private.</p>
                   <input ref={resumeInput} type="file" accept={RESUME_ACCEPT_ATTRIBUTE} className="hidden" onChange={(event) => chooseResume(event.target.files?.[0])} />
                   <button
                     type="button"
@@ -365,7 +375,7 @@ export function ApplyForm({ token }: { token: string }) {
                   </div>
 
                   <div className="mt-8">
-                    <span className={label}>Work files · up to {MAX_WORK_FILES}</span>
+                    <span className={label}>Work files · optional · up to {MAX_WORK_FILES}</span>
                     <input ref={workInput} type="file" multiple accept={ACCEPT_ATTRIBUTE} className="hidden" onChange={(event) => chooseWork(event.target.files)} />
                     <div className="mt-3 flex flex-wrap gap-2">
                       {work.map((file, index) => (
@@ -389,11 +399,11 @@ export function ApplyForm({ token }: { token: string }) {
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">Last thing. Why us, why now?</h1>
                   <label className="mt-10 block">
-                    <span className={label}>Something you built that you&apos;re proud of · optional</span>
+                    <span className={label}>Something you built that you&apos;re proud of</span>
                     <textarea autoFocus value={answers.built} onChange={set("built")} rows={3} maxLength={2000} placeholder="What it was, what you did, what happened." className={cn(input, "resize-none text-base sm:text-lg")} />
                   </label>
                   <label className="mt-8 block">
-                    <span className={label}>Why BuildableLabs · optional</span>
+                    <span className={label}>Why BuildableLabs</span>
                     <textarea value={answers.why} onChange={set("why")} rows={3} maxLength={2000} placeholder="Be honest. We read every word." className={cn(input, "resize-none text-base sm:text-lg")} />
                   </label>
                   <label className="mt-8 flex cursor-pointer items-start gap-3 text-sm text-[#9aa1b2]">

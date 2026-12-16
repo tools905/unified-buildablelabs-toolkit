@@ -54,6 +54,12 @@ export function CandidateSubmissions({ submissions }: { submissions: TalentSubmi
             {submission.note ? <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{submission.note}</p> : null}
 
             <div className="space-y-3 px-3 py-3 text-sm">
+              {submission.fields.area || submission.fields.role ? (
+                <div>
+                  <p className="mb-1 text-[11px] uppercase tracking-wider text-quiet">Applying for</p>
+                  <p>{[submission.fields.area, submission.fields.role].filter(Boolean).join(" · ")}</p>
+                </div>
+              ) : null}
               <div>
                 <p className="mb-1 text-[11px] uppercase tracking-wider text-quiet">Files</p>
                 {submission.files.length ? (
