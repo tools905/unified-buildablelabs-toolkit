@@ -92,7 +92,7 @@ export async function createCandidate(
   const { error } = await supabase
     .from("talent_candidates")
     .insert({ id, workspace_id: input.workspaceId, created_by: input.userId, added_via: "manual", ...toRow(fields) });
-  if (error?.code === "23505") throw new Error("Someone with this email is already in Talent Bank. Search for them instead.");
+  if (error?.code === "23505") throw new Error("Someone with this email or phone is already in Talent Bank. Search for them instead.");
   if (error) throw error;
   await addFiles(supabase, input.workspaceId, id, input.files ?? []);
   return id;
@@ -104,7 +104,7 @@ export async function updateCandidate(supabase: SupabaseClient<any>, candidateId
     .from("talent_candidates")
     .update({ ...toRow(fields), updated_at: new Date().toISOString() })
     .eq("id", candidateId);
-  if (error?.code === "23505") throw new Error("Someone else in Talent Bank already has this email.");
+  if (error?.code === "23505") throw new Error("Someone else in Talent Bank already has this email or phone.");
   if (error) throw error;
 }
 
