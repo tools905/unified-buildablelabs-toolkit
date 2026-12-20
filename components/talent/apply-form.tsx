@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, normalizeUrl, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
 import { APPLICATION_AREAS } from "@/lib/validation/talent-schema";
+import { HeardStep } from "@/components/talent/apply-heard";
+import { EMPTY_HEARD, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
 import { cn } from "@/lib/utils/cn";
 
 const STEPS = [
@@ -16,6 +18,7 @@ const STEPS = [
   { code: "03", label: "Focus" },
   { code: "04", label: "Proof of work" },
   { code: "05", label: "Intent" },
+  { code: "06", label: "Origin" },
 ];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -30,6 +33,7 @@ export function ApplyForm({ token }: { token: string }) {
   const [resume, setResume] = useState<File | null>(null);
   const [work, setWork] = useState<File[]>([]);
   const [consent, setConsent] = useState(false);
+  const [heard, setHeard] = useState<HeardFrom>(EMPTY_HEARD);
   const [honeypot, setHoneypot] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<"form" | "sending" | "done">("form");
@@ -60,7 +64,11 @@ export function ApplyForm({ token }: { token: string }) {
     if (index === 3 && !links.some((link) => normalizeUrl(link))) return "Add at least one link to your work.";
     if (index === 4 && answers.built.trim().length < 10) return "Tell us about something you built.";
     if (index === 4 && answers.why.trim().length < 10) return "Tell us why BuildableLabs.";
-    if (index === 4 && !consent) return "Tick the box so we can keep your details.";
+    if (index === 5) {
+      const problem = heardProblem(heard);
+      if (problem) return problem;
+      if (!consent) return "Tick the box so we can keep your details.";
+    }
     return null;
   }
 
@@ -102,7 +110,7 @@ export function ApplyForm({ token }: { token: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           candidateId: prepared.candidateId,
-          answers: { ...answers, links: links.filter((link) => link.trim()), consent },
+          answers: { ...answers, links: links.filter((link) => link.trim()), heardFrom: heard, consent },
           files: sent,
           website: honeypot,
           elapsedMs: Date.now() - startedAt.current,
@@ -250,7 +258,7 @@ export function ApplyForm({ token }: { token: string }) {
               {step === 0 ? (
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">First, who are we meeting?</h1>
-                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Five short steps. Your answers go straight to the people who build BuildableLabs, nowhere else.</p>
+                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Six short steps. Your answers go straight to the people who build BuildableLabs, nowhere else.</p>
                   <label className="mt-10 block">
                     <span className={label}>Full name</span>
                     <input autoFocus value={answers.fullName} onChange={set("fullName")} autoComplete="name" placeholder="Ada Lovelace" className={input} />
@@ -395,9 +403,9 @@ export function ApplyForm({ token }: { token: string }) {
                     </div>
                   </div>
                 </>
-              ) : (
+              ) : step === 4 ? (
                 <>
-                  <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">Last thing. Why us, why now?</h1>
+                  <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">Why us, why now?</h1>
                   <label className="mt-10 block">
                     <span className={label}>Something you built that you&apos;re proud of</span>
                     <textarea autoFocus value={answers.built} onChange={set("built")} rows={3} maxLength={2000} placeholder="What it was, what you did, what happened." className={cn(input, "resize-none text-base sm:text-lg")} />
@@ -406,7 +414,13 @@ export function ApplyForm({ token }: { token: string }) {
                     <span className={label}>Why BuildableLabs</span>
                     <textarea value={answers.why} onChange={set("why")} rows={3} maxLength={2000} placeholder="Be honest. We read every word." className={cn(input, "resize-none text-base sm:text-lg")} />
                   </label>
-                  <label className="mt-8 flex cursor-pointer items-start gap-3 text-sm text-[#9aa1b2]">
+                </>
+              ) : (
+                <>
+                  <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">How did you hear about us?</h1>
+                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Be specific: which platform, which site, who sent you. It helps us find more people like you.</p>
+                  <HeardStep value={heard} onChange={setHeard} label={label} input={input} />
+                  <label className="mt-10 flex cursor-pointer items-start gap-3 text-sm text-[#9aa1b2]">
                     <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#275bff]" />
                     <span>BuildableLabs may keep my details and files to consider me for this and future roles. I can ask for them to be deleted at any time.</span>
                   </label>

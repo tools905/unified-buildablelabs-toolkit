@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_LINKS, normalizeUrl } from "@/lib/utils/talent";
+import { cleanHeard, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
 
 const optionalText = (max: number) =>
   z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? null : typeof value === "string" ? value.trim() : value), z.string().max(max).nullable().optional());
@@ -44,6 +45,15 @@ export const applicationSchema = z.object({
   links: linkList.refine((value) => value.length > 0, "Add at least one link to your work."),
   built: requiredText(2000, "Tell us about something you built.", 10),
   why: requiredText(2000, "Tell us why BuildableLabs.", 10),
+  heardFrom: z.unknown().transform((value, context) => {
+    const heard = cleanHeard(value);
+    const problem = heard ? heardProblem(heard) : "Tell us how you heard about BuildableLabs.";
+    if (problem) {
+      context.addIssue({ code: "custom", message: problem });
+      return z.NEVER;
+    }
+    return heard as HeardFrom;
+  }),
   consent: z.literal(true, "Please agree so we can keep your details."),
 });
 export type ApplicationInput = z.input<typeof applicationSchema>;

@@ -12,6 +12,7 @@ const full = {
   links: ["github.com/asha"],
   built: "A support agent that cut tickets by a third.",
   why: "I want to ship AI that people actually use.",
+  heardFrom: { sources: ["social"], social: ["LinkedIn"] },
   consent: true,
 };
 

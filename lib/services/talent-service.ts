@@ -7,6 +7,7 @@ import { isOpenRouterConfigured, requestOpenRouterJson } from "@/lib/services/op
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
 import { ACCEPTED_FILES, emailKey, phoneKey, contactsFromText, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import type { HeardFrom } from "@/lib/utils/talent-heard";
 import { isSelected, type StageRound, type TemplateKey } from "@/lib/utils/talent-journey";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
 
@@ -42,6 +43,7 @@ export type TalentCandidate = {
   reference_code: string;
   rejected_at: string | null;
   area: string | null;
+  heard_from: HeardFrom | null;
   created_at: string;
   updated_at: string;
   files: TalentFile[];
@@ -51,7 +53,7 @@ export type TalentCandidate = {
   email_tasks: { id: string; key: TemplateKey; status: string }[];
 };
 
-const SELECT = "id, full_name, email, phone, role, area, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at), email_tasks:talent_email_tasks(id, key, status)";
+const SELECT = "id, full_name, email, phone, role, area, heard_from, location, linkedin_url, source, notes, links, answers, shelf, added_via, reference_code, rejected_at, fit_role, fit_role_other, selected, selected_at, hired_at, created_at, updated_at, files:talent_files(id, kind, storage_path, file_name, size_bytes, created_at), rounds:talent_rounds(id, kind, label, position, status, sent_at, received_at), email_tasks:talent_email_tasks(id, key, status)";
 
 const toRow = (input: ReturnType<typeof candidateSchema.parse>) => ({
   full_name: input.fullName,
@@ -353,6 +355,7 @@ export async function submitApplication(
         phone: answers.phone ?? null,
         role: answers.role ?? null,
         area: answers.area,
+        heard_from: answers.heardFrom,
         location: answers.location ?? null,
         linkedin_url: answers.linkedinUrl ?? null,
         links: answers.links,
@@ -375,6 +378,7 @@ export async function submitApplication(
       phone: answers.phone ?? null,
       role: answers.role ?? null,
       area: answers.area,
+      heard_from: answers.heardFrom,
       location: answers.location ?? null,
       linkedin_url: answers.linkedinUrl ?? null,
       links: answers.links,
@@ -399,6 +403,7 @@ export async function submitApplication(
           phone: answers.phone ?? null,
           role: answers.role ?? null,
           area: answers.area,
+          heard_from: answers.heardFrom,
           location: answers.location ?? null,
           linkedin_url: answers.linkedinUrl ?? null,
           links: answers.links,
@@ -424,6 +429,7 @@ export async function submitApplication(
       phone: answers.phone ?? null,
       role: answers.role ?? null,
       area: answers.area,
+      heard_from: answers.heardFrom,
       location: answers.location ?? null,
       linkedin_url: answers.linkedinUrl ?? null,
       links: answers.links,
@@ -465,6 +471,7 @@ type ApplicationFields = {
   phone: string | null;
   role: string | null;
   area?: string | null;
+  heard_from?: HeardFrom | null;
   location: string | null;
   linkedin_url: string | null;
   links: string[];
@@ -503,6 +510,10 @@ export async function absorbApplication(
       patch[field] = value;
       changes.push(label);
     }
+  }
+  if (input.fields.heard_from && JSON.stringify(input.fields.heard_from) !== JSON.stringify(person.heard_from)) {
+    patch.heard_from = input.fields.heard_from;
+    changes.push("how they heard about us");
   }
   const links = [...new Set([...(person.links ?? []), ...input.fields.links])];
   if (links.length > (person.links ?? []).length) {

@@ -6,6 +6,7 @@ import { fileLinkAction } from "@/lib/client-actions/talent-bank";
 import type { TalentSubmission } from "@/lib/services/talent-journey-service";
 import { formatBytes } from "@/lib/utils/downloads";
 import { cn } from "@/lib/utils/cn";
+import { heardLines } from "@/lib/utils/talent-heard";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const sameFile = (a: { file_name: string; size_bytes: number }, b: { file_name: string; size_bytes: number }) =>
@@ -109,6 +110,17 @@ export function CandidateSubmissions({ submissions }: { submissions: TalentSubmi
                   <p className="text-xs text-muted-foreground">No links.</p>
                 )}
               </div>
+
+              {heardLines(submission.fields.heard_from).length ? (
+                <div>
+                  <p className="mb-1 text-[11px] uppercase tracking-wider text-quiet">How they heard about us</p>
+                  <ul className="space-y-1">
+                    {heardLines(submission.fields.heard_from).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               {[
                 { key: "built" as const, label: "Something they built and are proud of" },

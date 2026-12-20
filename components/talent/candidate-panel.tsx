@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import type { TalentCandidate, TalentFile } from "@/lib/services/talent-service";
 import { ACCEPT_ATTRIBUTE, displayName, FIT_ROLES, fitLabel, hostLabel, MAX_WORK_FILES, type FitRole } from "@/lib/utils/talent";
 import { formatBytes } from "@/lib/utils/downloads";
+import { heardLines } from "@/lib/utils/talent-heard";
 import { cn } from "@/lib/utils/cn";
 
 // One candidate, in a panel from the right (full screen on phones): their name and role on top, then
@@ -181,6 +182,19 @@ export function CandidatePanel({
                   />
                 ) : null}
               </section>
+
+              {heardLines(candidate.heard_from).length ? (
+                <section>
+                  <h3 className="eyebrow mb-2">How they heard about us</h3>
+                  <ul className="space-y-1.5 text-sm">
+                    {heardLines(candidate.heard_from).map((line) => (
+                      <li key={line} className="whitespace-pre-wrap">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
 
               <section>
                 <h3 className="eyebrow mb-2">Contact</h3>

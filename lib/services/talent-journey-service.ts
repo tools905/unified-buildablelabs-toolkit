@@ -15,6 +15,7 @@ import {
   type Verdict,
 } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
+import type { HeardFrom } from "@/lib/utils/talent-heard";
 import { createCandidateDraft } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fillTemplate, gmailComposeUrl, pickTemplate } from "@/lib/utils/talent-journey";
@@ -42,6 +43,7 @@ export type TalentSubmission = {
   kind: "application" | "reapplication";
   fields: {
     area?: string | null;
+    heard_from?: HeardFrom | null;
     role?: string | null;
     location?: string | null;
     phone?: string | null;
