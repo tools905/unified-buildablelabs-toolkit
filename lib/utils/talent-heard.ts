@@ -1,3 +1,5 @@
+import { isJunkText } from "@/lib/utils/talent-sanity";
+
 // "How did you hear about us?" on the application form: the choices, the checks (every choice needs
 // specifics, and "NA"-style answers aren't accepted), and the one-line summary the team sees.
 
@@ -86,7 +88,7 @@ export const EMPTY_HEARD: HeardFrom = {
 const EMPTY_ANSWERS = /^(n\.?\s*\/?\s*a\.?|not\s+applicable|none|nil|null|nothing|no|other|others|idk|dont\s+know|don'?t\s+know|not\s+sure|na+|-+|\.+|x+|\?+)$/i;
 export function isGenuine(text: string | null | undefined, min = 2) {
   const value = (text ?? "").trim();
-  return value.length >= min && !EMPTY_ANSWERS.test(value) && /[\p{L}\p{N}]/u.test(value);
+  return value.length >= min && !EMPTY_ANSWERS.test(value) && /[\p{L}\p{N}]/u.test(value) && !isJunkText(value);
 }
 
 // What's missing, in the words the applicant sees, or null when it's complete.

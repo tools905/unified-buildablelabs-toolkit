@@ -27,7 +27,7 @@ export function fitLabel(fit: FitRole | null | undefined, other?: string | null)
   return FIT_ROLES.find((role) => role.key === fit)?.label ?? null;
 }
 
-// "CHANDRA KISHOR JHA" reads as "Chandra Kishor Jha"; names already in mixed case are left alone.
+// "MEERA ANIL SHAH" reads as "Meera Anil Shah"; names already in mixed case are left alone.
 export function displayName(name: string) {
   const trimmed = name.trim().replace(/\s+/g, " ");
   if (trimmed !== trimmed.toUpperCase() && trimmed !== trimmed.toLowerCase()) return trimmed;

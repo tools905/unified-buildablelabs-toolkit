@@ -35,9 +35,9 @@ describe("Talent Bank", () => {
 describe("Talent Bank round two", () => {
   it("tidies shouted names and labels role fit", async () => {
     const { displayName, fitLabel } = await import("@/lib/utils/talent");
-    expect(displayName("CHANDRA KISHOR JHA")).toBe("Chandra Kishor Jha");
-    expect(displayName("R PRABHAS RAJU")).toBe("R Prabhas Raju");
-    expect(displayName("Niladribihari Mohanta")).toBe("Niladribihari Mohanta");
+    expect(displayName("MEERA ANIL SHAH")).toBe("Meera Anil Shah");
+    expect(displayName("R KIRAN RAO")).toBe("R Kiran Rao");
+    expect(displayName("Suryanarayan Mohapatra")).toBe("Suryanarayan Mohapatra");
     expect(fitLabel("backend_ai")).toBe("Backend + AI Integration");
     expect(fitLabel("other", " Design Engineer ")).toBe("Design Engineer");
     expect(fitLabel("other", "")).toBe("Other role");

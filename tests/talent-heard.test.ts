@@ -37,7 +37,7 @@ describe("how did you hear about us", () => {
   });
 
   it("is required on the application form", () => {
-    const base = { fullName: "Asha Rao", email: "asha@example.com", phone: "+91 98765 43210", area: "AI / ML", role: "Applied AI engineer", location: "Bengaluru", linkedinUrl: "linkedin.com/in/asha", links: ["github.com/asha"], built: "A support agent that cut tickets.", why: "I want to ship AI people use.", consent: true };
+    const base = { fullName: "Asha Rao", email: "asha.rao@gmail.com", phone: "+91 91234 56781", area: "AI / ML", role: "Applied AI engineer", location: "Bengaluru", linkedinUrl: "linkedin.com/in/asha", links: ["github.com/asha"], built: "A support agent that cut tickets.", why: "I want to ship AI people use.", consent: true };
     expect(applicationSchema.safeParse(base).success).toBe(false);
     expect(applicationSchema.safeParse({ ...base, heardFrom: { sources: ["job_site"], jobSites: ["Internshala"] } }).success).toBe(true);
   });

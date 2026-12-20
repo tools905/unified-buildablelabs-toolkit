@@ -4,8 +4,8 @@ import { emailHtml, openToken, sealToken } from "@/lib/services/talent-gmail-ser
 
 describe("talent gmail drafts", () => {
   it("keeps lines, makes **bold** bold and escapes the rest", () => {
-    expect(emailHtml("Hi Avinaba 👋,\n\nYou'll have **48 hours** <to finish>.")).toBe(
-      '<div dir="ltr">Hi Avinaba 👋,<br><br>You\'ll have <b>48 hours</b> &lt;to finish&gt;.</div>',
+    expect(emailHtml("Hi Meera 👋,\n\nYou'll have **48 hours** <to finish>.")).toBe(
+      '<div dir="ltr">Hi Meera 👋,<br><br>You\'ll have <b>48 hours</b> &lt;to finish&gt;.</div>',
     );
   });
 

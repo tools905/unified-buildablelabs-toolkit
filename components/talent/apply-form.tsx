@@ -10,6 +10,7 @@ import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, normalizeUrl, RESUME_ACCEP
 import { APPLICATION_AREAS } from "@/lib/validation/talent-schema";
 import { HeardStep } from "@/components/talent/apply-heard";
 import { EMPTY_HEARD, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
+import { emailProblem, linkedinProblem, linkProblem, longTextProblem, nameProblem, phoneProblem, shortTextProblem } from "@/lib/utils/talent-sanity";
 import { cn } from "@/lib/utils/cn";
 
 const STEPS = [
@@ -43,6 +44,10 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
   const [reference, setReference] = useState("");
   const [updated, setUpdated] = useState(false);
   const startedAt = useRef(0);
+  // While sending, the five step dots light up one after another (0 to 4); the thank-you screen
+  // waits until the last one has lit.
+  const [pulse, setPulse] = useState(-1);
+  const pulseRef = useRef(-1);
   const resumeInput = useRef<HTMLInputElement>(null);
   const workInput = useRef<HTMLInputElement>(null);
 
@@ -50,22 +55,53 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
     startedAt.current = Date.now();
   }, []);
 
+  useEffect(() => {
+    if (phase !== "sending") return;
+    pulseRef.current = 0;
+    const lit = window.setTimeout(() => setPulse(0), 0);
+    const timer = window.setInterval(() => {
+      pulseRef.current = Math.min(STEPS.length - 1, pulseRef.current + 1);
+      setPulse(pulseRef.current);
+      if (pulseRef.current >= STEPS.length - 1) window.clearInterval(timer);
+    }, 650);
+    return () => {
+      window.clearTimeout(lit);
+      window.clearInterval(timer);
+    };
+  }, [phase]);
+
   const set = (key: keyof Answers) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setAnswers((current) => ({ ...current, [key]: event.target.value }));
   const first = answers.fullName.trim().split(/\s+/)[0] ?? "";
 
   // What stops this step from going on, if anything.
   function blocker(index: number) {
-    if (index === 0 && answers.fullName.trim().length < 2) return "Tell us your name to begin.";
-    if (index === 1 && !EMAIL.test(answers.email.trim())) return "We need an email we can reach you on.";
-    if (index === 1 && answers.phone.replace(/\D/g, "").length < 10) return "Add a phone number we can reach you on.";
-    if (index === 2 && !answers.area) return "Pick the area you want to work in.";
-    if (index === 2 && answers.role.trim().length < 2) return "Tell us the role, in your words.";
-    if (index === 2 && answers.location.trim().length < 2) return "Add your city.";
-    if (index === 2 && !/linkedin\.com\//i.test(answers.linkedinUrl)) return "Add your LinkedIn profile link.";
-    if (index === 3 && !resume) return "Add your resume (PDF or Word).";
-    if (index === 3 && !links.some((link) => normalizeUrl(link))) return "Add at least one link to your work.";
-    if (index === 4 && answers.built.trim().length < 10) return "Tell us about something you built.";
-    if (index === 4 && answers.why.trim().length < 10) return "Tell us why BuildableLabs.";
+    if (index === 0) {
+      if (answers.fullName.trim().length < 2) return "Tell us your name to begin.";
+      return nameProblem(answers.fullName);
+    }
+    if (index === 1) {
+      if (!EMAIL.test(answers.email.trim())) return "We need an email we can reach you on.";
+      if (answers.phone.replace(/\D/g, "").length < 10) return "Add a phone number we can reach you on.";
+      return emailProblem(answers.email) ?? phoneProblem(answers.phone);
+    }
+    if (index === 2) {
+      if (!answers.area) return "Pick the area you want to work in.";
+      if (answers.role.trim().length < 2) return "Tell us the role, in your words.";
+      if (answers.location.trim().length < 2) return "Add your city.";
+      if (!/linkedin\.com\//i.test(answers.linkedinUrl)) return "Add your LinkedIn profile link.";
+      return shortTextProblem(answers.role, "role") ?? shortTextProblem(answers.location, "city") ?? linkedinProblem(answers.linkedinUrl);
+    }
+    if (index === 3) {
+      if (!resume) return "Add your resume (PDF or Word).";
+      const filled = links.map((link) => normalizeUrl(link)).filter((link): link is string => Boolean(link));
+      if (!filled.length) return "Add at least one link to your work.";
+      return filled.map(linkProblem).find(Boolean) ?? null;
+    }
+    if (index === 4) {
+      if (answers.built.trim().length < 10) return "Tell us about something you built.";
+      if (answers.why.trim().length < 10) return "Tell us why BuildableLabs.";
+      return longTextProblem(answers.built, "something you built") ?? longTextProblem(answers.why, "why BuildableLabs");
+    }
     return null;
   }
 
@@ -135,8 +171,15 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
       say("Transmitted");
       setReference(result.reference);
       setUpdated(Boolean(result.updated));
-      setTimeout(() => setPhase("done"), 700);
+      // Let the dots finish lighting up, then show the thank-you screen.
+      await new Promise<void>((resolve) => {
+        const check = () => (pulseRef.current >= STEPS.length - 1 ? window.setTimeout(resolve, 700) : window.setTimeout(check, 100));
+        check();
+      });
+      setPhase("done");
     } catch (sendError) {
+      pulseRef.current = -1;
+      setPulse(-1);
       setPhase("form");
       setError(sendError instanceof Error && sendError.message ? sendError.message : "Something went wrong. Please try again.");
     }
@@ -161,6 +204,7 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
   const label = "font-mono text-[11px] uppercase tracking-[0.22em] text-[#7a8296]";
   const input = "apply-input mt-2 w-full py-3 text-lg text-[#f5f6f8] sm:text-xl";
   const asScreen = origin && look === "screen";
+  const sending = phase === "sending";
   const originBody = (
     <>
       <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-5xl">How did you hear about us?</h1>
@@ -229,20 +273,40 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
         <ol className="hidden lg:block" aria-label="Steps">
           {STEPS.map((item, index) => (
             <li key={item.code} className="relative flex items-center gap-4 pb-9 last:pb-0">
-              {index < STEPS.length - 1 ? <span aria-hidden className={cn("absolute left-[7px] top-5 h-full w-px", index < step ? "bg-[#275bff]" : "bg-white/10")} /> : null}
+              {index < STEPS.length - 1 ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute left-[7px] top-5 h-full w-px transition-colors duration-500",
+                    sending ? (index < pulse ? "bg-[#9aa8ff] shadow-[0_0_8px_#7c8cff]" : "bg-[#275bff]/40") : index < step ? "bg-[#275bff]" : "bg-white/10",
+                  )}
+                />
+              ) : null}
               <span
                 className={cn(
-                  "relative grid h-[15px] w-[15px] shrink-0 place-items-center rounded-full border",
-                  index < step ? "border-[#275bff] bg-[#275bff]" : index === step ? "border-[#7c8cff] shadow-[0_0_14px_#275bff]" : "border-white/20",
+                  "relative grid h-[15px] w-[15px] shrink-0 place-items-center rounded-full border transition-all duration-500",
+                  sending
+                    ? index <= pulse
+                      ? "scale-110 border-[#c9d2ff] bg-[#7c8cff] shadow-[0_0_18px_4px_#275bff]"
+                      : "border-[#275bff]/60 bg-[#275bff]/30"
+                    : index < step
+                      ? "border-[#275bff] bg-[#275bff]"
+                      : index === step
+                        ? "border-[#7c8cff] shadow-[0_0_14px_#275bff]"
+                        : "border-white/20",
                 )}
               >
-                {index === step ? <span className="h-1.5 w-1.5 rounded-full bg-[#c9d2ff]" /> : null}
+                {sending && index === pulse ? <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-[#7c8cff]/70" /> : null}
+                {!sending && index === step ? <span className="h-1.5 w-1.5 rounded-full bg-[#c9d2ff]" /> : null}
               </span>
               <button
                 type="button"
                 disabled={index > step || phase !== "form"}
                 onClick={() => setStep(index)}
-                className={cn("whitespace-nowrap text-left font-mono text-[11px] uppercase tracking-[0.2em]", index === step ? "text-[#f5f6f8]" : index < step ? "text-[#9aa1b2] hover:text-white" : "text-[#4a5162]")}
+                className={cn(
+                  "whitespace-nowrap text-left font-mono text-[11px] uppercase tracking-[0.2em] transition-colors duration-500",
+                  sending ? (index <= pulse ? "text-white" : "text-[#4a5162]") : index === step ? "text-[#f5f6f8]" : index < step ? "text-[#9aa1b2] hover:text-white" : "text-[#4a5162]",
+                )}
               >
                 {item.code} · {item.label}
               </button>
@@ -262,12 +326,21 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
           {/* Left empty by people; filled by bots. */}
           <input tabIndex={-1} autoComplete="off" aria-hidden name="website" value={honeypot} onChange={(event) => setHoneypot(event.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" />
           <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#275bff]">
-            {asScreen ? "Before you submit" : `${STEPS[step].code} — ${STEPS[step].label}`}
+            {sending ? "Sending" : asScreen ? "Before you submit" : `${STEPS[step].code} — ${STEPS[step].label}`}
           </p>
 
           {phase === "sending" ? (
             <div className="mt-6" aria-live="polite">
               <h1 className="font-serif text-4xl italic leading-[1.1] sm:text-6xl">Transmitting.</h1>
+              {/* On phones the step rail is hidden, so the same five dots light up here. */}
+              <div className="mt-6 flex items-center gap-2 lg:hidden" aria-hidden>
+                {STEPS.map((item, index) => (
+                  <span key={item.code} className="flex items-center gap-2">
+                    <span className={cn("h-2.5 w-2.5 rounded-full transition-all duration-500", index <= pulse ? "bg-[#7c8cff] shadow-[0_0_12px_3px_#275bff]" : "bg-[#275bff]/30")} />
+                    {index < STEPS.length - 1 ? <span className={cn("h-px w-6 transition-colors duration-500", index < pulse ? "bg-[#9aa8ff]" : "bg-[#275bff]/30")} /> : null}
+                  </span>
+                ))}
+              </div>
               <ul className="mt-8 space-y-3 font-mono text-sm">
                 {log.map((line, index) => (
                   <li key={index} className="apply-step flex items-center gap-3 text-[#9aa1b2]">

@@ -3,8 +3,8 @@ import { applicationSchema } from "@/lib/validation/talent-schema";
 
 const full = {
   fullName: "Asha Rao",
-  email: "asha@example.com",
-  phone: "+91 98765 43210",
+  email: "asha.rao@gmail.com",
+  phone: "+91 91234 56781",
   area: "AI / ML",
   role: "Applied AI engineer",
   location: "Bengaluru",

@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { buildTalentWorkbook, mapColumns, readSpreadsheet } from "@/lib/services/talent-sheet-service";
 
 const person = (overrides: object) => ({
-  id: "1", full_name: "CHANDRA KISHOR JHA", email: "c@x.com", phone: "9876543210", role: "Engineering", location: "Bengaluru", linkedin_url: "https://linkedin.com/in/c",
+  id: "1", full_name: "MEERA ANIL SHAH", email: "c@x.com", phone: "9876543210", role: "Engineering", location: "Bengaluru", linkedin_url: "https://linkedin.com/in/c",
   source: null, notes: null, links: ["https://github.com/c"], answers: {}, shelf: "in_process", added_via: "form", reference_code: "ABC123", rejected_at: null,
   fit_role: "backend_ai", fit_role_other: null, selected: true, selected_at: null, hired_at: null, created_at: "2026-11-25T10:00:00Z", updated_at: "2026-11-25T10:00:00Z",
   files: [{ id: "f", kind: "resume", storage_path: "x", file_name: "cv.pdf", size_bytes: 1, created_at: "" }], ...overrides,
@@ -16,7 +16,7 @@ describe("Talent Bank spreadsheets", () => {
     await book.xlsx.load(bytes as never);
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual(["Summary", "New", "In process", "Selected", "Hired", "Keep for later", "Rejected"]);
     const inProcess = book.getWorksheet("In process")!;
-    expect(inProcess.getRow(2).getCell(1).value).toBe("Chandra Kishor Jha");
+    expect(inProcess.getRow(2).getCell(1).value).toBe("Meera Anil Shah");
     expect(inProcess.getRow(2).getCell(4).value).toBe("Backend + AI Integration");
     expect(book.getWorksheet("Rejected")!.rowCount).toBe(2);
   });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_LINKS, normalizeUrl } from "@/lib/utils/talent";
 import { cleanHeard, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
+import { emailProblem, linkedinProblem, linkProblem, longTextProblem, nameProblem, phoneProblem, shortTextProblem } from "@/lib/utils/talent-sanity";
 
 const optionalText = (max: number) =>
   z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? null : typeof value === "string" ? value.trim() : value), z.string().max(max).nullable().optional());
@@ -32,19 +33,32 @@ const requiredText = (max: number, message: string, min = 2) =>
 
 export const APPLICATION_AREAS = ["Design", "Engineering", "AI / ML", "Content", "Growth", "Operations"] as const;
 
+// Runs one of the plainly-fake checks from talent-sanity as a zod rule.
+const sane = (check: (value: string) => string | null) => (value: string, context: z.RefinementCtx) => {
+  const problem = check(value);
+  if (problem) context.addIssue({ code: "custom", message: problem });
+};
+
 export const applicationSchema = z.object({
-  fullName: z.string().trim().min(2, "Tell us your name.").max(200),
-  email: z.email("That email doesn't look right.").max(200),
-  phone: requiredText(40, "Add a phone number we can reach you on.").refine((value) => value.replace(/\D/g, "").length >= 10, "That phone number looks too short."),
+  fullName: z.string().trim().min(2, "Tell us your name.").max(200).superRefine(sane(nameProblem)),
+  email: z.email("That email doesn't look right.").max(200).superRefine(sane(emailProblem)),
+  phone: requiredText(40, "Add a phone number we can reach you on.").refine((value) => value.replace(/\D/g, "").length >= 10, "That phone number looks too short.")
+    .superRefine(sane(phoneProblem)),
   area: z.enum(APPLICATION_AREAS, "Pick the area you want to work in."),
-  role: requiredText(120, "Tell us the role, in your words."),
-  location: requiredText(120, "Add your city."),
+  role: requiredText(120, "Tell us the role, in your words.").superRefine(sane((value) => shortTextProblem(value, "role"))),
+  location: requiredText(120, "Add your city.").superRefine(sane((value) => shortTextProblem(value, "city"))),
   linkedinUrl: requiredText(300, "Add your LinkedIn profile.")
     .refine((value) => /linkedin\.com\//i.test(value), "That doesn't look like a LinkedIn profile link.")
+    .superRefine(sane(linkedinProblem))
     .transform((value) => normalizeUrl(value) ?? value),
-  links: linkList.refine((value) => value.length > 0, "Add at least one link to your work."),
-  built: requiredText(2000, "Tell us about something you built.", 10),
-  why: requiredText(2000, "Tell us why BuildableLabs.", 10),
+  links: linkList
+    .refine((value) => value.length > 0, "Add at least one link to your work.")
+    .superRefine((value, context) => {
+      const problem = value.map(linkProblem).find(Boolean);
+      if (problem) context.addIssue({ code: "custom", message: problem });
+    }),
+  built: requiredText(2000, "Tell us about something you built.", 10).superRefine(sane((value) => longTextProblem(value, "something you built"))),
+  why: requiredText(2000, "Tell us why BuildableLabs.", 10).superRefine(sane((value) => longTextProblem(value, "why BuildableLabs"))),
   heardFrom: z.unknown().transform((value, context) => {
     const heard = cleanHeard(value);
     const problem = heard ? heardProblem(heard) : "Tell us how you heard about BuildableLabs.";

@@ -51,8 +51,8 @@ describe("talent journey", () => {
   });
 
   it("fills an email in and opens it as a Gmail draft", () => {
-    const text = fillTemplate("Hi {first_name}, about {role} ({reference})", { full_name: "Avinaba Mazumdar", role: "AI Engineer", reference_code: "7F3A2C" });
-    expect(text).toBe("Hi Avinaba, about AI Engineer (BL-7F3A2C)");
+    const text = fillTemplate("Hi {first_name}, about {role} ({reference})", { full_name: "Meera Shah", role: "AI Engineer", reference_code: "7F3A2C" });
+    expect(text).toBe("Hi Meera, about AI Engineer (BL-7F3A2C)");
     const url = new URL(gmailComposeUrl({ account: "aditi@buildablelabs.com", to: "a@x.com", cc: ["akhil@buildablelabs.com"], bcc: [], subject: "Hi & bye", body: text }));
     expect(url.searchParams.get("to")).toBe("a@x.com");
     expect(url.searchParams.get("cc")).toBe("akhil@buildablelabs.com");
@@ -78,8 +78,8 @@ describe("talent journey", () => {
   });
 
   it("fills [Candidate Name] and the role fit, and picks the version for their role", () => {
-    const person = { full_name: "Avinaba Mazumdar", role: "AI Engineer", reference_code: "X", fit_role: "wildcard" as const, fit_role_other: null };
-    expect(fillTemplate("Hi [Candidate Name] 👋, the {role_fit} role", person)).toBe("Hi Avinaba 👋, the Wildcard Generalist role");
+    const person = { full_name: "Meera Shah", role: "AI Engineer", reference_code: "X", fit_role: "wildcard" as const, fit_role_other: null };
+    expect(fillTemplate("Hi [Candidate Name] 👋, the {role_fit} role", person)).toBe("Hi Meera 👋, the Wildcard Generalist role");
     const t = (fit_role: any, subject: string) => ({ key: "assessment" as const, fit_role, subject, body: "" });
     const templates = [t("any", "General"), t("wildcard", "Wildcard"), t("full_stack", "")];
     expect(pickTemplate(templates, "assessment", "wildcard")?.subject).toBe("Wildcard");
