@@ -11,7 +11,7 @@ import { CandidateWorkspace } from "@/components/talent/journey";
 import type { EmailTemplate } from "@/lib/services/talent-journey-service";
 import { Input } from "@/components/ui/input";
 import type { TalentCandidate, TalentFile } from "@/lib/services/talent-service";
-import { ACCEPT_ATTRIBUTE, displayName, FIT_ROLES, fitLabel, hostLabel, MAX_WORK_FILES, type FitRole } from "@/lib/utils/talent";
+import { ACCEPT_ATTRIBUTE, displayName, FIT_ROLES, fitLabel, hostLabel, JD_ROLES_URL, MAX_WORK_FILES, type FitRole } from "@/lib/utils/talent";
 import { formatBytes } from "@/lib/utils/downloads";
 import { heardLines } from "@/lib/utils/talent-heard";
 import { cn } from "@/lib/utils/cn";
@@ -151,7 +151,13 @@ export function CandidatePanel({
               <div className="space-y-6">
               <section>
                 <h3 className="eyebrow mb-1">Role fit</h3>
-                <p className="mb-2 text-xs text-muted-foreground">What you think they&apos;d be good for here. Optional.</p>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  What you think they&apos;d be good for here. Optional.{" "}
+                  <a href={JD_ROLES_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-primary-hover hover:underline">
+                    What each role involves
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </p>
                 <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Role fit">
                   {FIT_ROLES.map((role) => {
                     const on = candidate.fit_role === role.key;

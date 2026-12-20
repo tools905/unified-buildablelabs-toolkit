@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Download, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Mail, MoreHorizontal, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
+import { BadgeCheck, BookOpen, Download, ExternalLink, FileSpreadsheet, FileText, LayoutGrid, Link2, Loader2, Mail, MoreHorizontal, Paperclip, Rows3, Search, Sparkles, Star, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CandidateForm } from "@/components/talent/candidate-form";
@@ -16,7 +16,7 @@ import { Avatar } from "@/components/talent/avatar";
 import { FitChip } from "@/components/talent/fit-chip";
 import { exportTalentAction } from "@/lib/client-actions/talent-bank";
 import type { TalentCandidate } from "@/lib/services/talent-service";
-import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, purgeDate, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { daysUntilPurge, displayName, FIT_ROLES, fitLabel, JD_URL, purgeDate, SHELF_LABELS, SHELVES, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 import { cn } from "@/lib/utils/cn";
 
 type View = { kind: "shelf"; shelf: Exclude<TalentShelf, "hired"> } | { kind: "selected" } | { kind: "hired" } | { kind: "emails" };
@@ -185,6 +185,19 @@ export function TalentBank({
               <Link2 className="h-4 w-4" />
               Application link
               <span className={cn("ml-auto text-[11px]", formLink?.active ? "text-emerald-300" : "text-muted-foreground")}>{formLink?.active ? "On" : "Off"}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.open(JD_URL, "_blank", "noopener")} className="gap-2">
+              <BookOpen className="h-4 w-4" />
+              Job descriptions
+              <ExternalLink className="ml-auto h-3.5 w-3.5 text-muted-foreground" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                void navigator.clipboard?.writeText(JD_URL);
+              }}
+              className="gap-2 pl-8 text-xs text-muted-foreground"
+            >
+              Copy the job descriptions link
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog("emails")} className="gap-2">
               <Mail className="h-4 w-4" />

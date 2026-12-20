@@ -13,6 +13,11 @@ export const SHELVES: { key: TalentShelf; label: string; hint: string }[] = [
 ];
 export const SHELF_LABELS = { ...Object.fromEntries(SHELVES.map((shelf) => [shelf.key, shelf.label])), hired: "Hired" } as Record<TalentShelf, string>;
 
+// The Engineering Careers page with every role's description. It has a "roles" section but no link
+// to a single role, so role links open that section.
+export const JD_URL = "https://jd.buildablelabs.com/";
+export const JD_ROLES_URL = "https://jd.buildablelabs.com/#roles";
+
 // What an admin thinks someone would be good for here.
 export type FitRole = "full_stack" | "backend_ai" | "wildcard" | "other";
 export const FIT_ROLES: { key: FitRole; label: string }[] = [

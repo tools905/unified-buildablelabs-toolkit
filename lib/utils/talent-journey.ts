@@ -2,7 +2,7 @@
 // can be made at each step, which ready-made email goes with each decision, filling an email in, and
 // the Gmail draft link it opens as.
 
-import { fitLabel, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { fitLabel, JD_URL, type FitRole, type TalentShelf } from "@/lib/utils/talent";
 
 export type RoundKind = "assessment" | "tq" | "final" | "custom";
 export type RoundStatus = "upcoming" | "current" | "passed" | "failed";
@@ -114,6 +114,7 @@ export const PLACEHOLDERS: { token: string; meaning: string }[] = [
   { token: "{role_fit}", meaning: "Their role fit, e.g. Wildcard Generalist" },
   { token: "{role}", meaning: "The role they applied for" },
   { token: "{reference}", meaning: "Their reference, e.g. BL-7F3A2C" },
+  { token: "{jd_link}", meaning: "The job descriptions page, jd.buildablelabs.com" },
 ];
 
 type Person = { full_name: string; role: string | null; reference_code: string; fit_role?: FitRole | null; fit_role_other?: string | null };
@@ -126,10 +127,11 @@ export function fillTemplate(text: string, person: Person) {
     role: person.role?.trim() || "the role",
     role_fit: fitLabel(person.fit_role ?? null, person.fit_role_other) ?? person.role?.trim() ?? "the role",
     reference: `BL-${person.reference_code}`,
+    jd_link: JD_URL,
   };
   return text
     .replace(/\[(candidate name|candidate first name|name)\]/gi, first)
-    .replace(/\{(first_name|full_name|role_fit|role|reference)\}/g, (_, key: string) => values[key]);
+    .replace(/\{(first_name|full_name|role_fit|role|reference|jd_link)\}/g, (_, key: string) => values[key]);
 }
 
 // Each email has a version per role fit, plus "Any role" for everyone else (people whose role fit is

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, FileText, Paperclip, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, FileText, Paperclip, Plus, X } from "lucide-react";
 import { ApplyBackdrop } from "@/components/talent/apply-backdrop";
 import { fileProblem } from "@/components/talent/upload";
 import { createClient } from "@/lib/supabase/client";
 import { BASE_PATH } from "@/lib/utils/app-url";
-import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, normalizeUrl, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
+import { ACCEPT_ATTRIBUTE, JD_ROLES_URL, MAX_LINKS, MAX_WORK_FILES, normalizeUrl, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
 import { APPLICATION_AREAS } from "@/lib/validation/talent-schema";
 import { HeardStep } from "@/components/talent/apply-heard";
 import { EMPTY_HEARD, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
@@ -384,6 +384,15 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
               ) : step === 2 ? (
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">What do you want to build here?</h1>
+                  <a
+                    href={JD_ROLES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#7c8cff] hover:text-white"
+                  >
+                    Read the roles first
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
                   <div className="mt-8 flex flex-wrap gap-2">
                     {APPLICATION_AREAS.map((area) => (
                       <button

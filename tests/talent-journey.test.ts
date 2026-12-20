@@ -50,6 +50,10 @@ describe("talent journey", () => {
     expect(templateFor("later", null)).toBeNull();
   });
 
+  it("fills in the job descriptions link", () => {
+    expect(fillTemplate("Read the roles: {jd_link}", { full_name: "Meera Shah", role: null, reference_code: "X" })).toBe("Read the roles: https://jd.buildablelabs.com/");
+  });
+
   it("fills an email in and opens it as a Gmail draft", () => {
     const text = fillTemplate("Hi {first_name}, about {role} ({reference})", { full_name: "Meera Shah", role: "AI Engineer", reference_code: "7F3A2C" });
     expect(text).toBe("Hi Meera, about AI Engineer (BL-7F3A2C)");
