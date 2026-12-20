@@ -18,3 +18,10 @@ export function getAppUrl() {
 export function getAppLink(path: string) {
   return `${getAppUrl()}${BASE_PATH}${path}`;
 }
+
+// The address people outside the team see (the shareable application link): always on the
+// BuildableLabs domain, never the hosting provider's.
+export const PUBLIC_SITE_URL = "https://www.buildablelabs.com";
+export function publicLink(path: string) {
+  return `${PUBLIC_SITE_URL}${BASE_PATH}${path}`;
+}

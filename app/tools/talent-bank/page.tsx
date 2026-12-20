@@ -8,7 +8,7 @@ import { getGmailStatus, listTemplates } from "@/lib/services/talent-journey-ser
 import { gmailRedirectUri, isGmailConfigured, syncCandidateMail } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
-import { getAppLink } from "@/lib/utils/app-url";
+import { publicLink } from "@/lib/utils/app-url";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 
@@ -46,7 +46,7 @@ export default async function TalentBankPage() {
         candidates={candidates}
         workspaceId={workspace.id}
         formLink={link}
-        applyBase={getAppLink("/apply/")}
+        applyBase={publicLink("/apply/")}
         templates={templates}
         gmail={{ configured: isGmailConfigured(), email: gmail?.email ?? null, lastSyncedAt: gmail?.last_synced_at ?? null, error: gmail?.last_error ?? null, redirectUri: gmailRedirectUri(), drafts: Boolean(gmail?.scopes?.includes("gmail.compose")) }}
         mailAccount={gmail?.email ?? user.email ?? null}
