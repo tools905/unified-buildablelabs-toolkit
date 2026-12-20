@@ -18,7 +18,6 @@ const STEPS = [
   { code: "03", label: "Focus" },
   { code: "04", label: "Proof of work" },
   { code: "05", label: "Intent" },
-  { code: "06", label: "Origin" },
 ];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -26,8 +25,11 @@ type Answers = { fullName: string; email: string; phone: string; area: string; r
 
 // The application form behind Talent Bank's link: five short steps on a dark, quietly moving
 // backdrop, then the files go straight to private storage and the answers to the New shelf.
-export function ApplyForm({ token }: { token: string }) {
-  const [step, setStep] = useState(0);
+export function ApplyForm({ token, look = "popup", previewOrigin = false }: { token: string; look?: "popup" | "screen"; previewOrigin?: boolean }) {
+  const [step, setStep] = useState(previewOrigin ? 4 : 0);
+  // "How did you hear about us?" isn't a step of its own: it opens when they press Submit on the
+  // last step, with the consent box and the final Submit application.
+  const [origin, setOrigin] = useState(previewOrigin);
   const [answers, setAnswers] = useState<Answers>({ fullName: "", email: "", phone: "", area: "", role: "", location: "", linkedinUrl: "", built: "", why: "" });
   const [links, setLinks] = useState<string[]>([""]);
   const [resume, setResume] = useState<File | null>(null);
@@ -64,11 +66,6 @@ export function ApplyForm({ token }: { token: string }) {
     if (index === 3 && !links.some((link) => normalizeUrl(link))) return "Add at least one link to your work.";
     if (index === 4 && answers.built.trim().length < 10) return "Tell us about something you built.";
     if (index === 4 && answers.why.trim().length < 10) return "Tell us why BuildableLabs.";
-    if (index === 5) {
-      const problem = heardProblem(heard);
-      if (problem) return problem;
-      if (!consent) return "Tick the box so we can keep your details.";
-    }
     return null;
   }
 
@@ -77,7 +74,25 @@ export function ApplyForm({ token }: { token: string }) {
     if (problem) return setError(problem);
     setError(null);
     if (step < STEPS.length - 1) setStep(step + 1);
-    else void send();
+    else setOrigin(true);
+  }
+
+  // The final Submit: every step checked again (taking them back to any that's missing something),
+  // then how they heard about us and the consent box.
+  function submitApplication() {
+    for (let index = 0; index < STEPS.length; index += 1) {
+      const problem = blocker(index);
+      if (problem) {
+        setOrigin(false);
+        setStep(index);
+        return setError(problem);
+      }
+    }
+    const problem = heardProblem(heard) ?? (consent ? null : "Tick the box so we can keep your details.");
+    if (problem) return setError(problem);
+    setError(null);
+    setOrigin(false);
+    void send();
   }
 
   async function send() {
@@ -145,6 +160,18 @@ export function ApplyForm({ token }: { token: string }) {
 
   const label = "font-mono text-[11px] uppercase tracking-[0.22em] text-[#7a8296]";
   const input = "apply-input mt-2 w-full py-3 text-lg text-[#f5f6f8] sm:text-xl";
+  const asScreen = origin && look === "screen";
+  const originBody = (
+    <>
+      <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-5xl">How did you hear about us?</h1>
+      <p className="mt-4 max-w-lg text-[#9aa1b2]">Be specific: which platform, which site, who sent you. It helps us find more people like you.</p>
+      <HeardStep value={heard} onChange={setHeard} label={label} input={input} />
+      <label className="mt-10 flex cursor-pointer items-start gap-3 text-sm text-[#9aa1b2]">
+        <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#275bff]" />
+        <span>BuildableLabs may keep my details and files to consider me for this and future roles. I can ask for them to be deleted at any time.</span>
+      </label>
+    </>
+  );
 
   if (phase === "done") {
     return (
@@ -228,13 +255,14 @@ export function ApplyForm({ token }: { token: string }) {
           className="apply-step max-w-2xl"
           onSubmit={(event) => {
             event.preventDefault();
-            next();
+            if (asScreen) submitApplication();
+            else next();
           }}
         >
           {/* Left empty by people; filled by bots. */}
           <input tabIndex={-1} autoComplete="off" aria-hidden name="website" value={honeypot} onChange={(event) => setHoneypot(event.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" />
           <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#275bff]">
-            {STEPS[step].code} — {STEPS[step].label}
+            {asScreen ? "Before you submit" : `${STEPS[step].code} — ${STEPS[step].label}`}
           </p>
 
           {phase === "sending" ? (
@@ -255,10 +283,12 @@ export function ApplyForm({ token }: { token: string }) {
             </div>
           ) : (
             <>
-              {step === 0 ? (
+              {asScreen ? (
+                originBody
+              ) : step === 0 ? (
                 <>
                   <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">First, who are we meeting?</h1>
-                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Six short steps. Your answers go straight to the people who build BuildableLabs, nowhere else.</p>
+                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Five short steps. Your answers go straight to the people who build BuildableLabs, nowhere else.</p>
                   <label className="mt-10 block">
                     <span className={label}>Full name</span>
                     <input autoFocus value={answers.fullName} onChange={set("fullName")} autoComplete="name" placeholder="Ada Lovelace" className={input} />
@@ -415,19 +445,9 @@ export function ApplyForm({ token }: { token: string }) {
                     <textarea value={answers.why} onChange={set("why")} rows={3} maxLength={2000} placeholder="Be honest. We read every word." className={cn(input, "resize-none text-base sm:text-lg")} />
                   </label>
                 </>
-              ) : (
-                <>
-                  <h1 className="mt-6 font-serif text-4xl italic leading-[1.1] sm:text-6xl">How did you hear about us?</h1>
-                  <p className="mt-4 max-w-lg text-[#9aa1b2]">Be specific: which platform, which site, who sent you. It helps us find more people like you.</p>
-                  <HeardStep value={heard} onChange={setHeard} label={label} input={input} />
-                  <label className="mt-10 flex cursor-pointer items-start gap-3 text-sm text-[#9aa1b2]">
-                    <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#275bff]" />
-                    <span>BuildableLabs may keep my details and files to consider me for this and future roles. I can ask for them to be deleted at any time.</span>
-                  </label>
-                </>
-              )}
+              ) : null}
 
-              {error ? (
+              {error && !(origin && look === "popup") ? (
                 <p role="alert" className="mt-6 text-sm text-[#ff8197]">
                   {error}
                 </p>
@@ -439,7 +459,7 @@ export function ApplyForm({ token }: { token: string }) {
                   className="group relative inline-flex items-center gap-3 overflow-hidden bg-gradient-to-r from-[#0b3fde] to-[#275bff] px-7 py-4 text-sm font-semibold tracking-wide shadow-[0_10px_40px_-12px_#275bff] transition-shadow hover:shadow-[0_14px_50px_-10px_#275bff]"
                 >
                   <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-                  <span className="relative">{step === STEPS.length - 1 ? "Transmit application" : "Continue"}</span>
+                  <span className="relative">{asScreen ? "Submit application" : step === STEPS.length - 1 ? "Submit" : "Continue"}</span>
                   <ArrowRight className="relative h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </button>
                 {step > 0 ? (
@@ -447,7 +467,8 @@ export function ApplyForm({ token }: { token: string }) {
                     type="button"
                     onClick={() => {
                       setError(null);
-                      setStep(step - 1);
+                      if (asScreen) setOrigin(false);
+                      else setStep(step - 1);
                     }}
                     className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#7a8296] hover:text-white"
                   >
@@ -462,6 +483,47 @@ export function ApplyForm({ token }: { token: string }) {
           )}
         </form>
       </div>
+
+      {origin && look === "popup" && phase === "form" ? (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-[#04050a]/80 backdrop-blur-sm sm:items-center sm:p-6" onClick={(event) => event.target === event.currentTarget && setOrigin(false)}>
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="How did you hear about us?"
+            className="apply-step relative max-h-[92dvh] w-full overflow-y-auto border border-[#275bff]/30 bg-[#0a0c14] px-6 pb-8 pt-7 shadow-[0_30px_120px_-30px_#275bff] sm:max-w-2xl sm:px-10 sm:pb-10 sm:pt-9"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitApplication();
+            }}
+          >
+            <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#275bff] to-transparent" />
+            <button type="button" aria-label="Back to the form" onClick={() => setOrigin(false)} className="absolute right-4 top-4 grid h-9 w-9 place-items-center text-[#7a8296] hover:text-white">
+              <X className="h-4 w-4" />
+            </button>
+            <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#275bff]">One last thing</p>
+            {originBody}
+            {error ? (
+              <p role="alert" className="mt-6 text-sm text-[#ff8197]">
+                {error}
+              </p>
+            ) : null}
+            <div className="mt-10 flex items-center gap-4">
+              <button
+                type="submit"
+                className="group relative inline-flex items-center gap-3 overflow-hidden bg-gradient-to-r from-[#0b3fde] to-[#275bff] px-7 py-4 text-sm font-semibold tracking-wide shadow-[0_10px_40px_-12px_#275bff] transition-shadow hover:shadow-[0_14px_50px_-10px_#275bff]"
+              >
+                <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+                <span className="relative">Submit application</span>
+                <ArrowRight className="relative h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </button>
+              <button type="button" onClick={() => setOrigin(false)} className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#7a8296] hover:text-white">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </main>
   );
 }
