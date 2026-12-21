@@ -365,7 +365,7 @@ export async function submitApplication(
     await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length, again: changed }).catch((emailError) =>
       console.error("talent application email failed", emailError),
     );
-    return { ok: true as const, reference: `BL-${existing.reference_code}`, updated: true };
+    return { ok: true as const, reference: `BL-${existing.reference_code}`, updated: true, candidateId: existing.id as string };
   }
 
   const { data: row, error } = await admin
@@ -410,7 +410,7 @@ export async function submitApplication(
           answers: { built: answers.built ?? null, why: answers.why ?? null },
         },
       });
-      return { ok: true as const, reference: `BL-${first.reference_code}`, updated: true };
+      return { ok: true as const, reference: `BL-${first.reference_code}`, updated: true, candidateId: first.id as string };
     }
   }
   if (error) {
@@ -440,7 +440,7 @@ export async function submitApplication(
   await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length }).catch((emailError) =>
     console.error("talent application email failed", emailError),
   );
-  return { ok: true as const, reference: `BL-${row.reference_code}`, updated: false };
+  return { ok: true as const, reference: `BL-${row.reference_code}`, updated: false, candidateId: input.candidateId };
 }
 
 // The person already in Talent Bank with this email, or else this phone number (last 10 digits).
