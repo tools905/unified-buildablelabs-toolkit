@@ -25,7 +25,7 @@ import {
 const ID = "7b6f1f0e-6f0a-4d0e-9c56-2d9f6a3e8f11";
 
 describe("MCP contract: the tools", () => {
-  it("lists exactly the ten agreed tools", () => {
+  it("lists exactly the agreed tools: ten for the Content Board, nine for Talent Bank", () => {
     expect([...MCP_TOOL_NAMES].sort()).toEqual(
       [
         "add_review_point",
@@ -38,13 +38,33 @@ describe("MCP contract: the tools", () => {
         "list_review_points",
         "resolve_review_point",
         "start_upload",
+        "fetch_github_profile",
+        "fetch_repo_snapshot",
+        "get_assessment_submission",
+        "get_candidate_dossier",
+        "list_talent_queue",
+        "prepare_email_draft",
+        "save_assessment_needs_info",
+        "save_assessment_score",
+        "save_profile_review",
       ].sort(),
     );
   });
 
   it("marks the reading tools read-only and everything that changes data as not", () => {
     const readOnly = MCP_TOOL_NAMES.filter((name) => MCP_TOOLS[name].readOnly).sort();
-    expect(readOnly).toEqual(["get_idea", "get_month_schedule", "get_pdf_pages", "list_ideas", "list_review_points"]);
+    expect(readOnly).toEqual([
+      "fetch_github_profile",
+      "fetch_repo_snapshot",
+      "get_assessment_submission",
+      "get_candidate_dossier",
+      "get_idea",
+      "get_month_schedule",
+      "get_pdf_pages",
+      "list_ideas",
+      "list_review_points",
+      "list_talent_queue",
+    ]);
   });
 });
 

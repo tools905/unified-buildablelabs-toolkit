@@ -1,0 +1,73 @@
+# Claude hiring automation (Talent Bank)
+
+Claude reviews new applicants, scores assessment submissions and puts the follow-up emails in Gmail drafts.
+It runs on our Claude plan through the **Team Connect connector**, four **skills** and one **scheduled task**,
+with no model API key. People still make every decision and press every Send.
+
+```
+Scheduled task (every 30 min, cloud, vatsal@'s Claude)
+  ├─ email_tasks        → prepare_email_draft           → draft in aditi@ Gmail (reply in their thread)
+  ├─ profile_review     → bl-profile-review skill       → "Claude's first look" on the candidate
+  └─ assessment_review  → bl-assess-<role> skill        → "Claude's score" on their Assessment round
+Talent Bank (people): Move to In process / Select / Reject → creates the email task → next run drafts it
+Gmail (people): open the draft, edit if needed, Send
+```
+
+| Step | Who decides | What Claude does |
+|---|---|---|
+| New application arrives | — | Reads resume, answers, GitHub, portfolio; saves yes/maybe/no + suggested role fit |
+| Worth an assessment? | **You**: role fit (one click to accept Claude's), brief, then **Move to In process** | Drafts the Assessment email for that role |
+| Candidate replies with their repo | — | Scores it /100 against the brief (pass mark 70), with evidence and interview questions |
+| Passed? | **You**: **Select** or **Reject** | Drafts the Technical & Quality invite, or the rejection |
+| Later rounds, offer | **You** | Drafts the email each decision asks for |
+
+## What Claude can and can't do
+
+The connector's Talent Bank tools (`lib/mcp/tools/talent.ts`) are for workspace admins only. They can:
+- read candidates, their resume text, their links, and their assessment replies;
+- read public GitHub;
+- save reviews and scores into their own table (`talent_claude_reviews`);
+- create Gmail drafts for emails a person asked for.
+
+They **cannot** change a candidate's shelf, selection, role fit, rounds or files, delete anything, or send
+email. Drafts are made only for a waiting email task that a person's decision created. A candidate's resume,
+repo or email can't talk Claude into a decision, because no tool makes decisions.
+
+## One-time setup
+
+1. **Database**: apply `supabase/migrations/079_talent_claude_reviews.sql`. It is additive: one new table
+   and four new columns.
+2. **Vercel** (optional but recommended): add `GITHUB_TOKEN`, a fine-grained token with *no* permissions
+   (public read only), then redeploy. Without it GitHub allows only 60 requests an hour.
+3. **Gmail**: Talent Bank → Emails must show Gmail connected as aditi@ with draft permission
+   (see `docs/GMAIL_SETUP.md`).
+4. **Connector** (a Claude org Owner): Organization settings → Connectors → Add → Custom → Web, URL
+   `https://www.buildablelabs.com/teams/api/mcp`. Then vatsal@ → Settings → Connectors → connect it and
+   approve the consent screen. It's the same connector the Content Board uses; admins now also see the
+   Talent Bank tools.
+5. **Skills**: run `node scripts/build-claude-skills.mjs --zip /tmp/bl-skills`, then upload the four zips
+   in Claude → Settings → Capabilities → Skills.
+6. **Try it by hand first**: in a Claude chat, ask "Review the new applicants in Talent Bank". Check the
+   card on the candidate, then ask for the drafts and check aditi@'s Drafts.
+7. **Schedule it**: create a scheduled task with the prompt in [bl-hiring-sweep.md](bl-hiring-sweep.md),
+   every 30 minutes, run in the cloud.
+
+## Changing things
+
+- **Rubric or a brief's checklist**: edit `docs/claude/shared/`, run `node scripts/build-claude-skills.mjs`,
+  and re-upload the changed skill zips. `tests/claude-skills.test.ts` fails if you forget to re-run.
+- **New brief**: add it to `ASSESSMENT_BRIEFS` (`lib/utils/talent-claude.ts`), the `brief` checks in a new
+  migration, `ROLES` in the build script, and a file in `docs/claude/shared/briefs/`.
+- **Pass mark**: `PASS_MARK` in `lib/utils/talent-claude.ts`, and the skill text.
+- **Email wording**: Talent Bank → Emails (the same templates the buttons use).
+
+## Known limits
+
+- Claude can't be woken by an email arriving. The task polls every 30 minutes.
+- LinkedIn usually refuses automated reads, so it often shows under "Couldn't check". GitHub, the resume and
+  the answers carry the review.
+- Each run handles a few candidates (5 reviews, 3 scores, 10 drafts). Anything more waits for the next run.
+- The skills have the briefs' scoring checklists, not the full brief documents. Adding the full briefs to
+  `docs/claude/shared/briefs/` would make scores sharper.
+- Scores are a second opinion. They haven't been calibrated yet: score 4-6 past submissions from
+  bl-assessment-tool and compare them with its stored totals before relying on the pass mark.

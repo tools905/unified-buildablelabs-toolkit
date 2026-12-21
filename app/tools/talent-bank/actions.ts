@@ -14,6 +14,7 @@ import type { TemplateKey, TemplateRole, Verdict } from "@/lib/utils/talent-jour
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import { getGmailStatus } from "@/lib/services/talent-journey-service";
 import type { CandidateInput } from "@/lib/validation/talent-schema";
+import type { AssessmentBrief } from "@/lib/utils/talent-claude";
 
 type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 type UploadedFile = { path: string; name: string; size: number; kind: "resume" | "work" };
@@ -151,6 +152,10 @@ export async function removeRoundAction(roundId: string) {
 
 export async function markAssessmentAction(roundId: string, step: "sent" | "received", on: boolean) {
   return run(({ supabase }) => journey.markAssessment(supabase, roundId, step, on));
+}
+
+export async function setAssessmentBriefAction(roundId: string, brief: AssessmentBrief | null) {
+  return run(({ supabase }) => journey.setAssessmentBrief(supabase, roundId, brief));
 }
 
 export async function saveTemplateAction(input: { key: TemplateKey; fitRole: TemplateRole; subject: string; body: string; cc: string; bcc: string }) {

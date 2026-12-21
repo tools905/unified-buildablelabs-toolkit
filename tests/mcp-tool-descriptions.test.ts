@@ -13,6 +13,20 @@ const OUTPUT_FIELDS = [
   "attachment_id",
   "files_used",
   "files_max",
+  // Talent Bank: queue stages, answer fields and values the talent tools give back
+  "profile_review",
+  "email_tasks",
+  "assessment_review",
+  "recent_reviews",
+  "found_links",
+  "candidate_content",
+  "draft_url",
+  "already_drafted",
+  "pass_mark",
+  "needs_info",
+  "full_stack",
+  "backend_ai",
+  "not_found", // an error code (MCP_ERROR_CODES)
 ];
 
 function inputFieldNames(): string[] {

@@ -24,8 +24,9 @@ export function createAuditStore(): AuditStore {
       if (!error) return;
       // A call about an idea that doesn't exist (the idea id was made up or already deleted) still has to
       // be recorded: keep everything except the link to the idea.
-      if (error.code === FOREIGN_KEY_VIOLATION && entry.idea_id) {
-        const retry = await table.insert({ ...entry, idea_id: null });
+      // The same for a candidate that doesn't exist.
+      if (error.code === FOREIGN_KEY_VIOLATION && (entry.idea_id || entry.candidate_id)) {
+        const retry = await table.insert({ ...entry, idea_id: null, ...(entry.candidate_id ? { candidate_id: null } : {}) });
         if (!retry.error) return;
         throw retry.error;
       }

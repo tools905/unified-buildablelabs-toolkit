@@ -2,6 +2,7 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readPdfText } from "@/lib/mcp/pdf-pages";
 import { getAppLink } from "@/lib/utils/app-url";
 import { mailWindowStart } from "@/lib/utils/talent-journey";
 
@@ -241,6 +242,134 @@ export async function syncCandidateMail(admin: SupabaseClient<any>, workspaceId:
   return { synced };
 }
 
+// ---- Reading a candidate's replies in full (Claude's assessment scoring) ----
+function isReadable(part: Part) {
+  const mime = part.mimeType ?? "";
+  return TEXT_ATTACHMENT.test(part.filename ?? "") || mime.startsWith("text/") || mime === "application/pdf";
+}
+
+// Only what the candidate sent, newest first, with the text of small text/PDF attachments (where prompts
+// usually are). Nothing is stored: it is read from Gmail when asked.
+
+type Part = { mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] };
+type FullMessage = { id: string; threadId: string; internalDate?: string; payload?: Part & { headers?: Header[] } };
+
+export type CandidateReply = {
+  gmail_id: string;
+  thread_id: string;
+  sent_at: string;
+  subject: string;
+  from: string;
+  body: string;
+  attachments: { file_name: string; mime_type: string; size_bytes: number; text: string | null; note: string | null }[];
+};
+
+const REPLY_LIMIT = 5;
+const BODY_CHARS = 15_000;
+const ATTACHMENT_CHARS = 20_000;
+const ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024;
+const TEXT_ATTACHMENT = /\.(md|txt|json|ya?ml|csv|log)$/i;
+
+const fromBase64Url = (data: string) => Buffer.from(data, "base64url");
+
+// Turns an HTML email into readable text, keeping link addresses (the repo link is often only in an href).
+export function htmlToText(html: string) {
+  return decodeEntities(
+    html
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+      .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, href: string, label: string) => `${label.replace(/<[^>]+>/g, "")} (${href})`)
+      .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " "),
+  )
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function flatten(part: Part | undefined, into: Part[] = []) {
+  if (!part) return into;
+  into.push(part);
+  for (const child of part.parts ?? []) flatten(child, into);
+  return into;
+}
+
+// The quoted earlier mail under a reply ("On Mon, ... wrote:" and "> " lines) is left out.
+export function withoutQuotedReply(text: string) {
+  const cut = text.search(/\n\s*On .{3,200}wrote:\s*\n|\n-{2,}\s*Original Message\s*-{2,}/i);
+  const kept = cut > 0 ? text.slice(0, cut) : text;
+  return kept
+    .split("\n")
+    .filter((line) => !line.startsWith(">"))
+    .join("\n")
+    .trim();
+}
+
+export async function readCandidateReplies(
+  admin: SupabaseClient<any>,
+  input: { workspaceId: string; email: string; since: string | null },
+): Promise<{ connected: false } | { connected: true; mailbox: string; replies: CandidateReply[] }> {
+  if (!isGmailConfigured()) return { connected: false };
+  const { data: connection } = await admin.from("talent_gmail").select("workspace_id, email, refresh_token_enc").eq("workspace_id", input.workspaceId).maybeSingle();
+  if (!connection) return { connected: false };
+  const accessToken = await accessFor(admin, connection as Connection);
+  const address = input.email.trim().toLowerCase();
+  const after = input.since ? new Date(input.since) : mailWindowStart();
+  // Gmail's after: is a day; a day earlier is fine, the exact time is checked below.
+  const day = new Date(after.getTime() - 86_400_000);
+  const ids = (await listIds(accessToken, `from:${address} after:${day.getUTCFullYear()}/${day.getUTCMonth() + 1}/${day.getUTCDate()}`)).slice(0, REPLY_LIMIT * 2);
+
+  const replies: CandidateReply[] = [];
+  for (const id of ids) {
+    const message = await gmailGet<FullMessage>(accessToken, `/messages/${id}?format=full`);
+    const sentAt = new Date(Number(message.internalDate ?? 0));
+    if (sentAt < after) continue;
+    const parts = flatten(message.payload);
+    const plain = parts.find((part) => part.mimeType === "text/plain" && !part.filename && part.body?.data);
+    const html = parts.find((part) => part.mimeType === "text/html" && !part.filename && part.body?.data);
+    // Plain text loses link addresses that only live in the HTML, so the HTML's links are added to it.
+    const htmlText = html?.body?.data ? htmlToText(fromBase64Url(html.body.data).toString("utf8")) : "";
+    const plainText = plain?.body?.data ? fromBase64Url(plain.body.data).toString("utf8") : "";
+    const hrefs = [...new Set([...htmlText.matchAll(/\((https?:\/\/[^)\s]+)\)/g)].map((match) => match[1]))].filter((url) => !plainText.includes(url));
+    const body = withoutQuotedReply(plainText || htmlText) + (plainText && hrefs.length ? `\n\nLinks in the email: ${hrefs.join(" ")}` : "");
+
+    const attachments: CandidateReply["attachments"] = [];
+    // Readable files first, so signature logos and inline images don't use up the three places.
+    const files = parts
+      .filter((item) => item.filename && item.body?.attachmentId && !(item.headers ?? []).some((h) => h.name.toLowerCase() === "content-disposition" && /^\s*inline/i.test(h.value)))
+      .sort((a, b) => Number(isReadable(b)) - Number(isReadable(a)));
+    for (const part of files.slice(0, 3)) {
+      const name = part.filename!;
+      const size = part.body?.size ?? 0;
+      const mime = part.mimeType ?? "application/octet-stream";
+      const readable = isReadable(part);
+      if (!readable || size > ATTACHMENT_MAX_BYTES) {
+        attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: null, note: readable ? "Too large to read here." : "Not a text or PDF file." });
+        continue;
+      }
+      try {
+        const file = await gmailGet<{ data: string }>(accessToken, `/messages/${id}/attachments/${part.body!.attachmentId}`);
+        const bytes = fromBase64Url(file.data);
+        const text = mime === "application/pdf" ? await readPdfText(new Uint8Array(bytes), 15) : bytes.toString("utf8");
+        attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: text.slice(0, ATTACHMENT_CHARS) || null, note: text.length > ATTACHMENT_CHARS ? "Cut short." : null });
+      } catch {
+        attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: null, note: "Couldn't be opened." });
+      }
+    }
+
+    replies.push({
+      gmail_id: message.id,
+      thread_id: message.threadId,
+      sent_at: sentAt.toISOString(),
+      subject: header(message as GmailMessage, "subject"),
+      from: header(message as GmailMessage, "from"),
+      body: body.slice(0, BODY_CHARS),
+      attachments,
+    });
+    if (replies.length >= REPLY_LIMIT) break;
+  }
+  return { connected: true, mailbox: connection.email, replies };
+}
+
 // ---- Drafts ----
 
 async function gmailPost<T>(accessToken: string, path: string, body: unknown): Promise<T> {
@@ -264,7 +393,7 @@ export function emailHtml(text: string) {
   return `<div dir="ltr">${escaped.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\r?\n/g, "<br>")}</div>`;
 }
 
-export type DraftResult = { url: string; threaded: boolean };
+export type DraftResult = { url: string; threaded: boolean; draftId: string };
 
 // Puts a ready email in the connected Gmail's drafts. With `reply`, it goes inside the latest thread
 // with the candidate (same subject, marked as a reply), so the conversation stays in one place.
@@ -321,6 +450,18 @@ export async function createCandidateDraft(
   const draft = await gmailPost<{ id: string; message: { id: string; threadId: string } }>(accessToken, "/drafts", { message: { raw, ...(threadId ? { threadId } : {}) } });
   const account = encodeURIComponent(connection.email);
   return threadId
-    ? { url: `https://mail.google.com/mail/u/${account}/#all/${draft.message.threadId}`, threaded: true }
-    : { url: `https://mail.google.com/mail/u/${account}/#drafts?compose=${draft.message.id}`, threaded: false };
+    ? { url: `https://mail.google.com/mail/u/${account}/#all/${draft.message.threadId}`, threaded: true, draftId: draft.id }
+    : { url: `https://mail.google.com/mail/u/${account}/#drafts?compose=${draft.message.id}`, threaded: false, draftId: draft.id };
+}
+
+// Removes a draft that no longer applies. A draft that was already sent or deleted by hand is gone from
+// Gmail (404), which is fine. Never touches sent mail: Gmail's drafts endpoint only holds unsent drafts.
+export async function deleteCandidateDraft(admin: SupabaseClient<any>, workspaceId: string, draftId: string) {
+  if (!isGmailConfigured() || !/^[\w-]{1,200}$/.test(draftId)) return false;
+  const { data: connection } = await admin.from("talent_gmail").select("workspace_id, email, refresh_token_enc").eq("workspace_id", workspaceId).maybeSingle();
+  if (!connection) return false;
+  const accessToken = await accessFor(admin, connection as Connection);
+  const response = await fetch(`${GMAIL}/drafts/${draftId}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+  if (response.ok || response.status === 404) return true;
+  throw new Error(`Gmail answered ${response.status}`);
 }
