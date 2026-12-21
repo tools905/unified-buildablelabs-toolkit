@@ -19,6 +19,7 @@ import {
   addRoundAction as server_addRoundAction,
   removeRoundAction as server_removeRoundAction,
   markAssessmentAction as server_markAssessmentAction,
+  setAssessmentBriefAction as server_setAssessmentBriefAction,
   saveTemplateAction as server_saveTemplateAction,
   disconnectGmailAction as server_disconnectGmailAction,
   finishEmailTaskAction as server_finishEmailTaskAction,
@@ -88,6 +89,9 @@ export function removeRoundAction(...args: Parameters<typeof server_removeRoundA
 }
 export function markAssessmentAction(...args: Parameters<typeof server_markAssessmentAction>) {
   return safeAction(server_markAssessmentAction, "talent-bank/markAssessmentAction")(...args);
+}
+export function setAssessmentBriefAction(...args: Parameters<typeof server_setAssessmentBriefAction>) {
+  return safeAction(server_setAssessmentBriefAction, "talent-bank/setAssessmentBriefAction")(...args);
 }
 export function saveTemplateAction(...args: Parameters<typeof server_saveTemplateAction>) {
   return safeAction(server_saveTemplateAction, "talent-bank/saveTemplateAction")(...args);

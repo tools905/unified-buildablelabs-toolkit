@@ -20,6 +20,8 @@ export type TalentRound = {
   received_source: "gmail" | "manual" | null;
   started_at: string | null;
   finished_at: string | null;
+  // Which assessment brief they were sent (migration 079); only on the assessment round.
+  assessment_brief?: string | null;
 };
 
 export type TalentDecision = {

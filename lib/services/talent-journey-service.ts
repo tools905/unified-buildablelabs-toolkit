@@ -18,13 +18,14 @@ import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { HeardFrom } from "@/lib/utils/talent-heard";
 import { createCandidateDraft } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ASSESSMENT_BRIEFS, type AssessmentBrief, type ClaudeReview } from "@/lib/utils/talent-claude";
 import { fillTemplate, gmailComposeUrl, pickTemplate } from "@/lib/utils/talent-journey";
 
 // Talent Bank journey (see migration 072): decisions with notes, the rounds of someone In process, and
 // the ready-made emails. Admin screens call this with the signed-in client, so the admin-only rules
 // in the database apply as well.
 
-const ROUND_SELECT = "id, kind, label, position, status, sent_at, sent_source, received_at, received_source, started_at, finished_at";
+const ROUND_SELECT = "id, kind, label, position, status, sent_at, sent_source, received_at, received_source, started_at, finished_at, assessment_brief";
 
 export type TalentEmail = {
   id: string;
@@ -58,10 +59,11 @@ export type TalentSubmission = {
 };
 
 export type EmailTemplate = { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
-export type EmailTask = { id: string; key: TemplateKey; status: "pending" | "opened" | "skipped"; created_at: string };
+// draft_url: Claude already put this email in Gmail drafts (migration 079).
+export type EmailTask = { id: string; key: TemplateKey; status: "pending" | "opened" | "skipped"; created_at: string; draft_url: string | null };
 
 export async function getJourney(supabase: SupabaseClient<any>, candidateId: string) {
-  const [rounds, decisions, emails, tasks, submissions] = await Promise.all([
+  const [rounds, decisions, emails, tasks, submissions, claudeReviews] = await Promise.all([
     supabase.from("talent_rounds").select(ROUND_SELECT).eq("candidate_id", candidateId).order("position"),
     supabase
       .from("talent_decisions")
@@ -73,10 +75,16 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
       .select("id, gmail_id, thread_id, direction, subject, snippet, from_address, has_attachments, sent_at")
       .eq("candidate_id", candidateId)
       .order("sent_at"),
-    supabase.from("talent_email_tasks").select("id, key, status, created_at").eq("candidate_id", candidateId).eq("status", "pending").order("created_at"),
+    supabase.from("talent_email_tasks").select("id, key, status, created_at, draft_url").eq("candidate_id", candidateId).eq("status", "pending").order("created_at"),
     supabase.from("talent_submissions").select("id, kind, fields, file_ids, during_stage, note, created_at").eq("candidate_id", candidateId).order("created_at"),
+    supabase
+      .from("talent_claude_reviews")
+      .select("id, kind, recommendation, suggested_fit_role, summary, evidence, red_flags, unverified, brief, scores, total, pass_mark, passed, interview_questions, created_at")
+      .eq("candidate_id", candidateId)
+      .order("created_at", { ascending: false })
+      .limit(10),
   ]);
-  for (const result of [rounds, decisions, emails, tasks, submissions]) if (result.error) throw result.error;
+  for (const result of [rounds, decisions, emails, tasks, submissions, claudeReviews]) if (result.error) throw result.error;
   const fileIds = [...new Set((submissions.data ?? []).flatMap((submission: { file_ids: string[] }) => submission.file_ids ?? []))];
   const { data: files } = fileIds.length
     ? await supabase.from("talent_files").select("id, kind, file_name, size_bytes").in("id", fileIds)
@@ -90,6 +98,7 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
     })) as TalentDecision[],
     emails: (emails.data ?? []) as TalentEmail[],
     tasks: (tasks.data ?? []) as EmailTask[],
+    claudeReviews: (claudeReviews.data ?? []) as ClaudeReview[],
     submissions: (submissions.data ?? []).map(({ file_ids, ...submission }: { file_ids: string[] } & Record<string, unknown>) => ({
       ...submission,
       files: (file_ids ?? []).map((id) => fileById.get(id)).filter(Boolean),
@@ -284,6 +293,13 @@ export async function markAssessment(supabase: SupabaseClient<any>, roundId: str
       ? { sent_at: on ? now : null, sent_source: on ? "manual" : null }
       : { received_at: on ? now : null, received_source: on ? "manual" : null, received_email_id: null };
   const { error } = await supabase.from("talent_rounds").update(patch).eq("id", roundId).eq("kind", "assessment");
+  if (error) throw error;
+}
+
+// Which brief the assessment is (one of the two current ones for their role fit), or none.
+export async function setAssessmentBrief(supabase: SupabaseClient<any>, roundId: string, brief: AssessmentBrief | null) {
+  if (brief !== null && !ASSESSMENT_BRIEFS.some((item) => item.key === brief)) throw new Error("That isn't one of the current assessment briefs.");
+  const { error } = await supabase.from("talent_rounds").update({ assessment_brief: brief }).eq("id", roundId).eq("kind", "assessment");
   if (error) throw error;
 }
 

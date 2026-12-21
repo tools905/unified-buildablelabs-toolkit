@@ -15,6 +15,7 @@ import {
   MAX_REVIEW_POINT_LENGTH,
   MIN_REVIEW_POINT_LENGTH,
 } from "@/lib/utils/content-board";
+import { ASSESSMENT_BRIEF_KEYS } from "@/lib/utils/talent-claude";
 
 // ---- Limits ----------------------------------------------------------------------------------------
 export const MCP_LIMITS = {
@@ -49,7 +50,8 @@ export const MCP_ERROR_CODES = [
   "invalid_input", // an input failed its check
   "limit_reached", // for example 12 files on an idea already
   "link_expired", // an upload link is past its time or already used
-  "rate_limited", // more than 60 calls in a minute
+  "rate_limited", // more than 60 calls in a minute (or GitHub's own limit is used up)
+  "unavailable", // a service a tool needs (GitHub, Gmail) isn't connected or didn't answer
 ] as const;
 export type McpErrorCode = (typeof MCP_ERROR_CODES)[number];
 export type McpToolError = { code: McpErrorCode; message: string };
@@ -152,6 +154,83 @@ export const startUploadInput = z.object({
 });
 
 export const confirmUploadInput = z.object({ upload_id: id });
+
+// ---- Talent Bank (admins only; see lib/mcp/tools/talent.ts) -----------------------------------------
+// Claude reads applicants and writes its reviews, scores and Gmail drafts. It can't move, select, reject,
+// hire or email anyone: those stay with people.
+export const TALENT_QUEUE_STAGES = ["profile_review", "email_tasks", "assessment_review", "recent_reviews"] as const;
+export const TALENT_LIMITS = { queueDefault: 10, queueMax: 25, summaryMax: 4000, listItemMax: 500, listMax: 15 } as const;
+
+const fitRole = z.enum(["full_stack", "backend_ai", "wildcard", "other"]);
+const shortList = z.array(z.string().trim().min(2).max(TALENT_LIMITS.listItemMax)).max(TALENT_LIMITS.listMax);
+const evidence = z
+  .array(
+    z.object({
+      point: z.string().trim().min(3).max(TALENT_LIMITS.listItemMax).describe("What you found, in one sentence."),
+      source: z.string().trim().min(2).max(300).describe("Where: resume, a repo link, the application answers, an email."),
+    }),
+  )
+  .max(TALENT_LIMITS.listMax);
+const dimension = z.number().int().min(0).max(20);
+
+export const listTalentQueueInput = z.object({
+  stage: z
+    .enum(TALENT_QUEUE_STAGES, { error: `Use one of: ${TALENT_QUEUE_STAGES.join(", ")}.` })
+    .describe("profile_review: new applicants not reviewed yet. email_tasks: emails people asked for that have no draft yet. assessment_review: assessment replies not scored yet. recent_reviews: what you saved lately."),
+  limit: z.number().int().min(1).max(TALENT_LIMITS.queueMax).default(TALENT_LIMITS.queueDefault),
+});
+
+export const candidateIdInput = z.object({ candidate_id: id });
+
+export const fetchGithubProfileInput = z.object({
+  username: z.string().trim().min(1).max(200).describe("A GitHub username or a github.com profile link."),
+});
+
+export const fetchRepoSnapshotInput = z.object({
+  repo_url: z.string().trim().min(1).max(300).describe("A github.com repository link, like https://github.com/owner/repo."),
+});
+
+export const saveProfileReviewInput = z.object({
+  candidate_id: id,
+  application_ref: z.string().min(1).max(200).describe("The application_ref from get_candidate_dossier, as it was given."),
+  recommendation: z.enum(["yes", "maybe", "no", "needs_info"]).describe("yes: worth an assessment. needs_info: too little to judge."),
+  suggested_fit_role: fitRole.nullable().describe("The role they fit best, or null when none does."),
+  summary: z.string().trim().min(20).max(TALENT_LIMITS.summaryMax).describe("Why, in a few sentences a busy person can act on."),
+  evidence,
+  red_flags: shortList.default([]),
+  unverified: shortList.default([]).describe("Claims or links you could not check (a LinkedIn page that wouldn't open, a private repo)."),
+});
+
+export const prepareEmailDraftInput = z.object({ task_id: id.describe("An email task from list_talent_queue with stage email_tasks.") });
+
+export const saveAssessmentScoreInput = z.object({
+  candidate_id: id,
+  submission_ref: z.string().min(1).max(200).describe("The submission_ref from get_assessment_submission, as it was given."),
+  brief: z.enum(ASSESSMENT_BRIEF_KEYS).describe("The brief you scored against."),
+  scores: z
+    .object({
+      code_quality: dimension,
+      feature_completeness: dimension,
+      integration: dimension,
+      problem_solving: dimension,
+      prompt_quality: dimension,
+    })
+    .describe("0-20 each. The server adds them up; don't send a total."),
+  summary: z.string().trim().min(20).max(TALENT_LIMITS.summaryMax),
+  evidence,
+  red_flags: shortList.default([]),
+  unverified: shortList.default([]),
+  interview_questions: z
+    .array(z.object({ question: z.string().trim().min(5).max(500), listen_for: z.string().trim().max(500).optional() }))
+    .max(8)
+    .default([]),
+});
+
+export const saveAssessmentNeedsInfoInput = z.object({
+  candidate_id: id,
+  submission_ref: z.string().min(1).max(200),
+  summary: z.string().trim().min(10).max(1000).describe("What is missing, e.g. no repository link in the reply."),
+});
 
 // ---- Tool outputs ----------------------------------------------------------------------------------
 export type IdeaSummary = {
@@ -332,7 +411,29 @@ export const MCP_TOOLS = {
   resolve_review_point: { readOnly: false, input: resolveReviewPointInput },
   start_upload: { readOnly: false, input: startUploadInput },
   confirm_upload: { readOnly: false, input: confirmUploadInput },
+  list_talent_queue: { readOnly: true, input: listTalentQueueInput },
+  get_candidate_dossier: { readOnly: true, input: candidateIdInput },
+  fetch_github_profile: { readOnly: true, input: fetchGithubProfileInput },
+  save_profile_review: { readOnly: false, input: saveProfileReviewInput },
+  prepare_email_draft: { readOnly: false, input: prepareEmailDraftInput },
+  get_assessment_submission: { readOnly: true, input: candidateIdInput },
+  fetch_repo_snapshot: { readOnly: true, input: fetchRepoSnapshotInput },
+  save_assessment_score: { readOnly: false, input: saveAssessmentScoreInput },
+  save_assessment_needs_info: { readOnly: false, input: saveAssessmentNeedsInfoInput },
 } as const;
+
+// The tools that read or write Talent Bank; only workspace admins may call them.
+export const TALENT_TOOL_NAMES = [
+  "list_talent_queue",
+  "get_candidate_dossier",
+  "fetch_github_profile",
+  "save_profile_review",
+  "prepare_email_draft",
+  "get_assessment_submission",
+  "fetch_repo_snapshot",
+  "save_assessment_score",
+  "save_assessment_needs_info",
+] as const;
 
 export type McpToolName = keyof typeof MCP_TOOLS;
 export const MCP_TOOL_NAMES = Object.keys(MCP_TOOLS) as McpToolName[];
@@ -370,6 +471,7 @@ export type McpAuditRow = {
   client_id: string;
   tool_name: McpToolName;
   idea_id: string | null;
+  candidate_id?: string | null; // 079: set for Talent Bank tools that name a candidate
   outcome: "ok" | "error";
   error_code: McpErrorCode | null;
   created_at: string;

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -68,5 +68,38 @@ describe("the connector safety migration", () => {
   it("keeps the checks that list unprotected tables away from signed-in people", () => {
     expect(sql).toContain("revoke all on function public.mcp_unprotected_tables() from public, anon, authenticated;");
     expect(sql).toContain("grant execute on function public.mcp_unprotected_tables() to service_role;");
+  });
+});
+
+// 057 only covers tables that exist when it runs. Every table a later migration creates needs a connector
+// rule after it: its own "connector tokens ..." policy in a migration at or after it, or a later re-run of
+// 057's loop (as 080 is). Without this check, tables quietly kept only one of the three layers (fixed in 080).
+describe("connector rules for tables added after 057", () => {
+  const dir = join(__dirname, "..", "supabase", "migrations");
+  const migrations = readdirSync(dir)
+    .filter((name) => /^\d{3}_.*\.sql$/.test(name) && Number(name.slice(0, 3)) >= 57)
+    .sort()
+    .map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8").replace(/^\s*--.*$/gm, "") }));
+  const RERUN = /for t in select tablename from pg_tables where schemaname = 'public' loop/;
+
+  it("gives every table created since 057 a connector rule", () => {
+    const uncovered: string[] = [];
+    migrations.forEach(({ name, sql }, index) => {
+      for (const [, table] of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/gi)) {
+        const later = migrations.slice(index);
+        const ownRule = later.some((m) => new RegExp(`policy "connector tokens[^"]*" on public\\.${table}\\b`).test(m.sql));
+        const rerun = migrations.slice(index + 1).some((m) => RERUN.test(m.sql));
+        if (!ownRule && !rerun) uncovered.push(`${table} (${name})`);
+      }
+    });
+    expect(uncovered).toEqual([]);
+  });
+
+  it("re-applies 057's rules with the same lists of open tables", () => {
+    const rerun = readFileSync(join(dir, "080_reapply_connector_rules.sql"), "utf8");
+    for (const list of ["board_open", "read_only"]) {
+      const pick = (text: string) => new RegExp(`${list} constant text\\[\\] := array\\[([^\\]]*)\\]`).exec(text)?.[1];
+      expect(pick(rerun), list).toBe(pick(sql));
+    }
   });
 });

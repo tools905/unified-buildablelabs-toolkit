@@ -18,13 +18,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmailPrompt } from "@/components/talent/email-prompt";
+import { ClaudeReviewCard } from "@/components/talent/claude-review";
 import { CandidateSubmissions } from "@/components/talent/submissions";
-import { addRoundAction, decideAction, removeRoundAction } from "@/lib/client-actions/talent-bank";
+import { addRoundAction, decideAction, removeRoundAction, setAssessmentBriefAction, setFitAction } from "@/lib/client-actions/talent-bank";
 import type { EmailTask, EmailTemplate, TalentEmail, TalentSubmission } from "@/lib/services/talent-journey-service";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
-import { purgeDate } from "@/lib/utils/talent";
+import { purgeDate, type FitRole } from "@/lib/utils/talent";
+import { briefsFor, type AssessmentBrief, type ClaudeReview } from "@/lib/utils/talent-claude";
 import {
   choicesFor,
   gmailThreadUrl,
@@ -41,7 +43,7 @@ import {
   type Verdict,
 } from "@/lib/utils/talent-journey";
 
-type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[]; submissions: TalentSubmission[] };
+type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[]; submissions: TalentSubmission[]; claudeReviews: ClaudeReview[] };
 type Tab = "story" | "sent" | "profile";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -198,6 +200,13 @@ export function CandidateWorkspace({
     { key: "hired", label: "Hired", state: candidate.shelf === "hired" ? "done" : "todo" },
   ];
 
+  // Claude's newest suggestions: the first look until they're In process, then the assessment score.
+  const profileReview = journey?.claudeReviews.find((review) => review.kind === "profile") ?? null;
+  const assessmentReview = journey?.claudeReviews.find((review) => review.kind === "assessment") ?? null;
+  const shownReview =
+    inProcess && current?.kind === "assessment" ? assessmentReview : candidate.shelf === "new" || candidate.shelf === "later" ? profileReview : null;
+  const briefChoices = briefsFor(candidate.fit_role);
+
   const assessmentEmail = journey?.emails.find((mail) => current?.received_at && mail.direction === "received" && mail.sent_at === current.received_at) ?? null;
 
   return (
@@ -256,6 +265,22 @@ export function CandidateWorkspace({
               label={current.received_at ? `Came back ${day(current.received_at)}` : current.sent_at ? "Waiting for their reply" : "Their reply"}
               href={assessmentEmail ? gmailThreadUrl(gmailAccount, assessmentEmail.thread_id) : null}
             />
+            <label className="flex items-center gap-2 text-muted-foreground sm:col-span-2">
+              Brief sent
+              <select
+                value={current.assessment_brief ?? ""}
+                disabled={pending || !briefChoices.length}
+                onChange={(event) => act(() => setAssessmentBriefAction(current.id, (event.target.value || null) as AssessmentBrief | null))}
+                className="h-7 min-w-0 flex-1 border border-border bg-background px-2 text-base text-foreground outline-none focus:border-primary-hover sm:text-xs"
+              >
+                <option value="">{briefChoices.length ? "Not set (Claude works it out from the email)" : "Set their role fit first"}</option>
+                {briefChoices.map((brief) => (
+                  <option key={brief.key} value={brief.key}>
+                    {brief.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             {!gmailConnected ? (
               <p className="text-[11px] text-muted-foreground sm:col-span-2">These fill in by themselves from Gmail once it&apos;s connected (Emails, at the top of Talent Bank).</p>
             ) : null}
@@ -271,12 +296,27 @@ export function CandidateWorkspace({
                 <span className="min-w-0 flex-1">
                   {TEMPLATE_LABELS[task.key]} email to send <span className="text-quiet">· optional</span>
                 </span>
+                {task.draft_url ? (
+                  <a href={task.draft_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-medium text-emerald-300 hover:underline" title="Claude put it in Gmail drafts; review and send it there">
+                    Draft ready in Gmail
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
                 <button type="button" onClick={() => setEmail(task.key, task.id)} className="font-medium text-primary-hover hover:underline">
                   Open
                 </button>
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {shownReview ? (
+          <ClaudeReviewCard
+            review={shownReview}
+            currentFit={candidate.fit_role}
+            busy={pending}
+            onUseFit={(fit: FitRole) => act(() => setFitAction(candidate.id, fit, null))}
+          />
         ) : null}
 
         {/* The decision, always with a note. */}

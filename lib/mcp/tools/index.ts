@@ -3,6 +3,7 @@ import { createIdeaTool } from "@/lib/mcp/tools/ideas";
 import { getPdfPagesTool } from "@/lib/mcp/tools/pdf";
 import { getIdeaTool, getMonthScheduleTool, listIdeasTool } from "@/lib/mcp/tools/read";
 import { addReviewPointTool, listReviewPointsTool, resolveReviewPointTool } from "@/lib/mcp/tools/review";
+import { talentTools } from "@/lib/mcp/tools/talent";
 import { confirmUploadTool, startUploadTool } from "@/lib/mcp/tools/upload";
 
 // What a tool may need to know about the request besides who is calling.
@@ -24,4 +25,6 @@ export const MCP_TOOL_HANDLERS: Partial<Record<McpToolName, McpToolHandler>> = {
   resolve_review_point: resolveReviewPointTool,
   start_upload: startUploadTool,
   confirm_upload: confirmUploadTool,
+  // Talent Bank, for workspace admins (each tool checks)
+  ...talentTools,
 };
