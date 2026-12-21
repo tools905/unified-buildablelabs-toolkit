@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { after } from "next/server";
+import { requestProfileReview } from "@/lib/services/claude-review-trigger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { submitApplication } from "@/lib/services/talent-service";
 
@@ -25,7 +27,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       answers: body.answers,
       files: Array.isArray(body.files) ? body.files.slice(0, 10) : [],
     });
-    return Response.json(result, { status: result.ok ? 200 : 400, headers: { "Cache-Control": "no-store" } });
+    if (!result.ok) return Response.json(result, { status: 400, headers: { "Cache-Control": "no-store" } });
+    // Claude reviews them once the applicant has their answer; the hourly sweep is the fallback.
+    after(() => requestProfileReview(result.candidateId));
+    // The record's id stays on the server: with someone else's email it would name their record.
+    const { candidateId: _kept, ...reply } = result;
+    void _kept;
+    return Response.json(reply, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("talent application submit failed", error);
     return Response.json({ ok: false, message: "Something went wrong on our side. Please try again." }, { status: 500 });

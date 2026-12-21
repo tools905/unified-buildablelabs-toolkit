@@ -18,6 +18,13 @@ and migration 079. The rest of the toolkit is out of scope here.
 | Candidate (resume, answers, repo, emails, GitHub, website) | Nothing | All text: it's data, and may contain prompt injection |
 | GitHub API, Gmail API | Transport | Content (candidate-authored) |
 
+## Apply-time trigger
+After a real application is saved, the server POSTs only the candidate's UUID to a Claude scheduled task's
+fire URL (`CLAUDE_REVIEW_FIRE_URL`, must be `https://api.anthropic.com/.../fire`) with a per-task bearer token
+(`CLAUDE_REVIEW_FIRE_TOKEN`, server-only, never logged). Applicants can't influence the call beyond being
+saved; bots and refused applications never fire. The record id isn't returned to the applicant. Abuse cost is
+capped by Anthropic's per-task limit (30/hour) and the form's own limit (40 applications/hour).
+
 ## Trust boundaries
 1. Token → server: `getMcpCaller` verifies the token. Migration 057 blocks tokens from every non-board table
    and from storage, so talent tables are only reachable through the server tools.
