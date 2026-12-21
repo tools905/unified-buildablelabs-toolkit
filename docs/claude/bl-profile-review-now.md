@@ -6,9 +6,11 @@ trigger** after saving the application (`lib/services/claude-review-trigger.ts`)
 
 ## Set up (vatsal@, once)
 1. Claude → Scheduled → New task → Set up manually. Name `bl-profile-review-now`, paste the prompt below.
-2. Trigger type: **API**. Copy the **Fire URL** and the **token** (shown once).
-3. Vercel → Production env: `CLAUDE_REVIEW_FIRE_URL` = Fire URL, `CLAUDE_REVIEW_FIRE_TOKEN` = token. Redeploy.
-4. Send a test application (see `docs/testing/features/2026-12-21-claude-review-on-apply.md`).
+2. Edit → Connectors: **add Content Board** and remove the rest (the task reads untrusted resumes; it
+   needs nothing else). Without it the run has no Talent Bank tools and saves nothing.
+3. Trigger type: **API**. Copy the **Fire URL** and the **token** (shown once).
+4. Vercel → Production env: `CLAUDE_REVIEW_FIRE_URL` = Fire URL, `CLAUDE_REVIEW_FIRE_TOKEN` = token. Redeploy.
+5. Send a test application (see `docs/testing/features/2026-12-21-claude-review-on-apply.md`).
 
 To turn it off: delete the token in Claude (or remove the env vars). Regenerating the token means updating Vercel.
 
