@@ -66,7 +66,17 @@ sessions (the docs don't say).
 - Usage: each application spends plan usage; check claude.ai/settings/usage after a few days.
 
 ## Result summary
-Run 2026-12-21 (production). Trigger, run and review card work after one fix: the `bl-profile-review-now`
-task had no Content Board connector (a setup step missing from the docs). Not yet run: step 6 (hourly sweep
-skips them), E1–E6. The test candidate BL-65F3BC (`vatsal+hiringdemo@`) is kept for the walkthrough video and
-deleted afterwards.
+Run 2026-12-21 (production).
+
+1. First application (BL-65F3BC, 06:41 UTC): trigger fired, but the `bl-profile-review-now` task had no Content
+   Board connector, so the run had no tools and saved nothing. The user added Content Board; a manual Run now
+   then saved a review. That test record was deleted.
+2. Fresh application after the fix (BL-B53822, 07:10:40 UTC, new candidate, sent through the form's own
+   prepare/upload/submit endpoints because the background Chrome tab would not run the form's scripts):
+   `claude review triggered` at 07:10:42; the run completed with no manual step and saved "maybe, Backend + AI
+   Integration". The reply to the applicant had no record id. **Pass, end to end.**
+
+Found: the cloud task's network (environment "Default") blocked the portfolio and LinkedIn, so reviews rely on
+the resume and GitHub only. Allowing more sites is a separate decision (wider network for a task that reads
+untrusted text). Not yet run: step 6 (hourly sweep skips them), E1–E6. BL-B53822 (`vatsal+hiringdemo@`) is kept
+for the walkthrough video and deleted afterwards.
