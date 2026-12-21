@@ -5,7 +5,7 @@ It runs on our Claude plan through the **Team Connect connector**, four **skills
 with no model API key. People still make every decision and press every Send.
 
 ```
-Scheduled task (every 30 min, cloud, vatsal@'s Claude)
+Scheduled task (hourly, cloud, vatsal@'s Claude)
   ├─ email_tasks        → prepare_email_draft           → draft in aditi@ Gmail (reply in their thread)
   ├─ profile_review     → bl-profile-review skill       → "Claude's first look" on the candidate
   └─ assessment_review  → bl-assess-<role> skill        → "Claude's score" on their Assessment round
@@ -45,12 +45,24 @@ repo or email can't talk Claude into a decision, because no tool makes decisions
    `https://www.buildablelabs.com/teams/api/mcp`. Then vatsal@ → Settings → Connectors → connect it and
    approve the consent screen. It's the same connector the Content Board uses; admins now also see the
    Talent Bank tools.
-5. **Skills**: run `node scripts/build-claude-skills.mjs --zip /tmp/bl-skills`, then upload the four zips
-   in Claude → Settings → Capabilities → Skills.
+5. **Skills**: the four skills ship as one plugin, **Bl hiring**, published to the BuildableLabs organization
+   (Claude → Plugins; access "Available to everyone", admins can narrow it). To change a skill: run
+   `node scripts/build-claude-skills.mjs`, zip `docs/claude/skills/*` with a `.claude-plugin/plugin.json`
+   (name `bl-hiring`, bump `version`), upload it over the plugin and **publish again**: a published version
+   is frozen.
 6. **Try it by hand first**: in a Claude chat, ask "Review the new applicants in Talent Bank". Check the
    card on the candidate, then ask for the drafts and check aditi@'s Drafts.
 7. **Schedule it**: create a scheduled task with the prompt in [bl-hiring-sweep.md](bl-hiring-sweep.md),
-   every 30 minutes, run in the cloud.
+   hourly (the shortest the form offers), run in the cloud. For instant reviews of new applicants, also set up
+   [bl-profile-review-now.md](bl-profile-review-now.md).
+
+## Who owns what
+- **Plugin (skills)**: organization-wide, so any admin's Claude has the same rubric and briefs.
+- **Scheduled tasks** `bl-hiring-sweep` (hourly) and `bl-profile-review-now` (API trigger): personal to
+  vatsal@'s Claude account; they can't be shared. If vatsal@ leaves or loses access, recreate both under
+  another Talent Bank admin from these docs, add a new API trigger, and replace `CLAUDE_REVIEW_FIRE_URL` /
+  `CLAUDE_REVIEW_FIRE_TOKEN` in Vercel. The connector acts as whoever owns the task, so that person must
+  be a Talent Bank admin.
 
 ## Changing things
 
@@ -63,7 +75,7 @@ repo or email can't talk Claude into a decision, because no tool makes decisions
 
 ## Known limits
 
-- Claude can't be woken by an email arriving. The task polls every 30 minutes.
+- Claude can't be woken by an email arriving. The sweep polls hourly; new applications also trigger an instant review (bl-profile-review-now).
 - LinkedIn usually refuses automated reads, so it often shows under "Couldn't check". GitHub, the resume and
   the answers carry the review.
 - Each run handles a few candidates (5 reviews, 3 scores, 10 drafts). Anything more waits for the next run.

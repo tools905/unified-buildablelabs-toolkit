@@ -1,7 +1,6 @@
 # Scheduled task: bl-hiring-sweep
 
-Paste the prompt below into a new scheduled task in Claude (owner: vatsal@, runs in the cloud, every 30
-minutes). It needs the **BuildableLabs Team Connect** connector connected and the four skills uploaded
+Paste the prompt below into a new scheduled task in Claude (owner: vatsal@, runs in the cloud, hourly). It needs the **BuildableLabs Team Connect** connector connected and the four skills uploaded
 (see [README.md](README.md)).
 
 ---
@@ -40,6 +39,6 @@ End with a short run report:
 ## Why these limits
 
 A run reads resumes, GitHub and whole repositories, which is a lot of reading. Small batches keep each run
-well inside the session's limits, and everything left over is still in the queue for the next run 30
-minutes later. Nothing is lost if a run stops part-way: every step is saved as it happens, and a step
+well inside the session's limits, and everything left over is still in the queue for the next run an hour
+later. Nothing is lost if a run stops part-way: every step is saved as it happens, and a step
 already done (a review, a score, a draft) is skipped next time.
