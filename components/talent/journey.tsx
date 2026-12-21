@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { EmailPrompt } from "@/components/talent/email-prompt";
 import { ClaudeReviewCard } from "@/components/talent/claude-review";
 import { CandidateSubmissions } from "@/components/talent/submissions";
-import { addRoundAction, decideAction, removeRoundAction, setAssessmentBriefAction, setFitAction } from "@/lib/client-actions/talent-bank";
+import { addRoundAction, decideAction, finishEmailTaskAction, removeRoundAction, setAssessmentBriefAction, setFitAction } from "@/lib/client-actions/talent-bank";
 import type { EmailTask, EmailTemplate, TalentEmail, TalentSubmission } from "@/lib/services/talent-journey-service";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
@@ -296,15 +296,24 @@ export function CandidateWorkspace({
                 <span className="min-w-0 flex-1">
                   {TEMPLATE_LABELS[task.key]} email to send <span className="text-quiet">· optional</span>
                 </span>
+                {/* Claude already made the draft: open that one (Open would make a second). */}
                 {task.draft_url ? (
-                  <a href={task.draft_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-medium text-emerald-300 hover:underline" title="Claude put it in Gmail drafts; review and send it there">
+                  <a
+                    href={task.draft_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => act(() => finishEmailTaskAction(task.id, "opened"))}
+                    className="flex items-center gap-1 font-medium text-emerald-300 hover:underline"
+                    title="Claude put it in Gmail drafts; review and send it there"
+                  >
                     Draft ready in Gmail
                     <ExternalLink className="h-3 w-3" />
                   </a>
-                ) : null}
-                <button type="button" onClick={() => setEmail(task.key, task.id)} className="font-medium text-primary-hover hover:underline">
-                  Open
-                </button>
+                ) : (
+                  <button type="button" onClick={() => setEmail(task.key, task.id)} className="font-medium text-primary-hover hover:underline">
+                    Open
+                  </button>
+                )}
               </li>
             ))}
           </ul>

@@ -243,10 +243,15 @@ export async function syncCandidateMail(admin: SupabaseClient<any>, workspaceId:
 }
 
 // ---- Reading a candidate's replies in full (Claude's assessment scoring) ----
+function isReadable(part: Part) {
+  const mime = part.mimeType ?? "";
+  return TEXT_ATTACHMENT.test(part.filename ?? "") || mime.startsWith("text/") || mime === "application/pdf";
+}
+
 // Only what the candidate sent, newest first, with the text of small text/PDF attachments (where prompts
 // usually are). Nothing is stored: it is read from Gmail when asked.
 
-type Part = { mimeType?: string; filename?: string; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] };
+type Part = { mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] };
 type FullMessage = { id: string; threadId: string; internalDate?: string; payload?: Part & { headers?: Header[] } };
 
 export type CandidateReply = {
@@ -328,11 +333,15 @@ export async function readCandidateReplies(
     const body = withoutQuotedReply(plainText || htmlText) + (plainText && hrefs.length ? `\n\nLinks in the email: ${hrefs.join(" ")}` : "");
 
     const attachments: CandidateReply["attachments"] = [];
-    for (const part of parts.filter((item) => item.filename && item.body?.attachmentId).slice(0, 3)) {
+    // Readable files first, so signature logos and inline images don't use up the three places.
+    const files = parts
+      .filter((item) => item.filename && item.body?.attachmentId && !(item.headers ?? []).some((h) => h.name.toLowerCase() === "content-disposition" && /^\s*inline/i.test(h.value)))
+      .sort((a, b) => Number(isReadable(b)) - Number(isReadable(a)));
+    for (const part of files.slice(0, 3)) {
       const name = part.filename!;
       const size = part.body?.size ?? 0;
       const mime = part.mimeType ?? "application/octet-stream";
-      const readable = TEXT_ATTACHMENT.test(name) || mime.startsWith("text/") || mime === "application/pdf";
+      const readable = isReadable(part);
       if (!readable || size > ATTACHMENT_MAX_BYTES) {
         attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: null, note: readable ? "Too large to read here." : "Not a text or PDF file." });
         continue;
@@ -384,7 +393,7 @@ export function emailHtml(text: string) {
   return `<div dir="ltr">${escaped.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\r?\n/g, "<br>")}</div>`;
 }
 
-export type DraftResult = { url: string; threaded: boolean };
+export type DraftResult = { url: string; threaded: boolean; draftId: string };
 
 // Puts a ready email in the connected Gmail's drafts. With `reply`, it goes inside the latest thread
 // with the candidate (same subject, marked as a reply), so the conversation stays in one place.
@@ -441,6 +450,18 @@ export async function createCandidateDraft(
   const draft = await gmailPost<{ id: string; message: { id: string; threadId: string } }>(accessToken, "/drafts", { message: { raw, ...(threadId ? { threadId } : {}) } });
   const account = encodeURIComponent(connection.email);
   return threadId
-    ? { url: `https://mail.google.com/mail/u/${account}/#all/${draft.message.threadId}`, threaded: true }
-    : { url: `https://mail.google.com/mail/u/${account}/#drafts?compose=${draft.message.id}`, threaded: false };
+    ? { url: `https://mail.google.com/mail/u/${account}/#all/${draft.message.threadId}`, threaded: true, draftId: draft.id }
+    : { url: `https://mail.google.com/mail/u/${account}/#drafts?compose=${draft.message.id}`, threaded: false, draftId: draft.id };
+}
+
+// Removes a draft that no longer applies. A draft that was already sent or deleted by hand is gone from
+// Gmail (404), which is fine. Never touches sent mail: Gmail's drafts endpoint only holds unsent drafts.
+export async function deleteCandidateDraft(admin: SupabaseClient<any>, workspaceId: string, draftId: string) {
+  if (!isGmailConfigured() || !/^[\w-]{1,200}$/.test(draftId)) return false;
+  const { data: connection } = await admin.from("talent_gmail").select("workspace_id, email, refresh_token_enc").eq("workspace_id", workspaceId).maybeSingle();
+  if (!connection) return false;
+  const accessToken = await accessFor(admin, connection as Connection);
+  const response = await fetch(`${GMAIL}/drafts/${draftId}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+  if (response.ok || response.status === 404) return true;
+  throw new Error(`Gmail answered ${response.status}`);
 }

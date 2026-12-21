@@ -10,6 +10,8 @@ import { requestOrigin, resourceMetadataUrl } from "@/lib/mcp/urls";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// Talent tools read Gmail, PDFs and GitHub in one call; give them room.
+export const maxDuration = 60;
 
 function unauthorized(request: Request, error: McpAuthError) {
   const challenge =

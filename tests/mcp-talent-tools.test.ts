@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { McpCaller } from "@/lib/mcp/contract";
 import { McpToolFailure } from "@/lib/mcp/errors";
-import { createTalentTools, sortLinks, type TalentToolDeps } from "@/lib/mcp/tools/talent";
-import { fetchGithubProfile, parseGithubRepo, parseGithubUsername } from "@/lib/services/github-service";
+import { createTalentTools, sortLinks, withinBudget, type TalentToolDeps } from "@/lib/mcp/tools/talent";
+import { fetchGithubProfile, fetchRepoSnapshot, GithubError, parseGithubRepo, parseGithubUsername } from "@/lib/services/github-service";
 import { htmlToText, withoutQuotedReply } from "@/lib/services/talent-gmail-service";
 import { scoreAssessment } from "@/lib/utils/talent-claude";
 import { fakeTalentDb, type Row } from "./helpers/fake-talent-db";
@@ -34,8 +34,8 @@ function seed(extra: Partial<Record<string, Row[]>> = {}) {
     talent_submissions: [{ id: "sub-1", candidate_id: ANA, workspace_id: WS, kind: "application", fields: {}, created_at: "2026-12-01T10:00:00Z" }],
     talent_rounds: [{ id: ROUND, candidate_id: RAVI, workspace_id: WS, kind: "assessment", status: "current", started_at: "2026-12-05T00:00:00Z", sent_at: "2026-12-05T09:00:00Z", assessment_brief: "fs-live-dispatch" }],
     talent_emails: [
-      { candidate_id: RAVI, workspace_id: WS, gmail_id: "sent-1", direction: "sent", subject: "Your assessment", snippet: "Live Fleet Dispatch", sent_at: "2026-12-05T09:00:00Z" },
-      { candidate_id: RAVI, workspace_id: WS, gmail_id: "reply-1", direction: "received", subject: "Re: Your assessment", snippet: "Here it is", sent_at: "2026-12-08T12:00:00Z" },
+      { candidate_id: RAVI, workspace_id: WS, gmail_id: "sent-1", direction: "sent", from_address: "hiring@example.com", subject: "Your assessment", snippet: "Live Fleet Dispatch", sent_at: "2026-12-05T09:00:00Z" },
+      { candidate_id: RAVI, workspace_id: WS, gmail_id: "reply-1", direction: "received", from_address: "Ravi B <ravi@example.com>", subject: "Re: Your assessment", snippet: "Here it is", sent_at: "2026-12-08T12:00:00Z" },
     ],
     talent_email_tasks: [{ id: TASK, candidate_id: RAVI, workspace_id: WS, key: "assessment", status: "pending", drafted_at: null, draft_url: null, created_at: "2026-12-05T08:00:00Z" }],
     objects: { [`${WS}/ana/resume.pdf`]: new Uint8Array([1, 2, 3]) },
@@ -55,6 +55,7 @@ function tools(db: ReturnType<typeof fakeTalentDb>, overrides: Partial<TalentToo
     })),
     syncMail: vi.fn(async () => ({ synced: 0 })),
     draft: vi.fn(async () => ({ url: "https://mail.google.com/mail/u/x/#all/thread-9", mode: "reply" as const })),
+    deleteDraft: vi.fn(async () => true),
     readPdf: vi.fn(async () => "Ana Applicant\nFull-stack engineer\ngithub.com/ana-builds\nBuilt a fleet tracker in Next.js"),
     now: () => new Date("2026-12-21T10:00:00Z"),
     ...overrides,
@@ -211,6 +212,93 @@ describe("drafts", () => {
   });
 });
 
+describe("drafts and changed decisions", () => {
+  it("removes the new draft from Gmail when a person skipped the email while it was being made", async () => {
+    const db = seed();
+    const deleteDraft = vi.fn(async () => true);
+    const draft = vi.fn(async () => {
+      db.tables.talent_email_tasks[0].status = "skipped";
+      return { url: "https://mail.google.com/mail/u/x/#drafts/d-1", mode: "reply" as const, draftId: "d-1" };
+    });
+    const { t } = tools(db, { draft, deleteDraft });
+    expect(await failure(t.prepare_email_draft(caller(), { task_id: TASK }))).toMatchObject({ code: "invalid_input" });
+    expect(deleteDraft).toHaveBeenCalledWith(expect.anything(), WS, "d-1");
+    expect(db.tables.talent_email_tasks[0]).toMatchObject({ status: "skipped", draft_url: null });
+  });
+
+  it("remembers the Gmail draft id so a later decision can remove it", async () => {
+    const db = seed();
+    const { t } = tools(db, { draft: vi.fn(async () => ({ url: "https://mail.google.com/mail/u/x/#drafts/d-2", mode: "reply" as const, draftId: "d-2" })) });
+    await t.prepare_email_draft(caller(), { task_id: TASK });
+    expect(db.tables.talent_email_tasks[0]).toMatchObject({ draft_gmail_id: "d-2", draft_url: "https://mail.google.com/mail/u/x/#drafts/d-2" });
+  });
+});
+
+describe("round 2: what counts as their reply", () => {
+  it("ignores mail that isn't from the candidate (a colleague's reply with them on Cc)", async () => {
+    const db = seed();
+    const { t } = tools(db);
+    await t.save_assessment_needs_info(caller(), { candidate_id: RAVI, submission_ref: "gmail:reply-1", summary: "No repository yet." });
+    db.tables.talent_emails.push({ candidate_id: RAVI, workspace_id: WS, gmail_id: "cc-1", direction: "received", from_address: "Aditi <aditi@buildablelabs.example>", sent_at: "2026-12-11T12:00:00Z" });
+    const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
+    expect(queue.waiting).toBe(0);
+  });
+
+  it("syncs the longest-unsynced candidates first, 40 at most", async () => {
+    const db = seed();
+    const { t, deps } = tools(db);
+    await t.list_talent_queue(caller(), { stage: "assessment_review" });
+    const ids = (deps.syncMail as ReturnType<typeof vi.fn>).mock.calls[0][2] as string[];
+    expect(ids).toEqual([RAVI]);
+  });
+});
+
+describe("saving twice", () => {
+  it("answers with the stored score, not the new one, when the email was already scored", async () => {
+    const db = seed();
+    const { t } = tools(db);
+    await t.save_assessment_score(caller(), SCORE_INPUT);
+    const again = (await t.save_assessment_score(caller(), { ...SCORE_INPUT, scores: { code_quality: 20, feature_completeness: 20, integration: 20, problem_solving: 20, prompt_quality: 20 } })) as any;
+    expect(again).toMatchObject({ already_saved: true, total: 69, passed: false });
+    expect(db.tables.talent_claude_reviews).toHaveLength(1);
+  });
+
+  it("lets a real score replace a needs-info note for the same email", async () => {
+    const db = seed();
+    const { t } = tools(db);
+    await t.save_assessment_needs_info(caller(), { candidate_id: RAVI, submission_ref: "gmail:reply-1", summary: "Repo was private." });
+    const saved = (await t.save_assessment_score(caller(), SCORE_INPUT)) as any;
+    expect(saved).toMatchObject({ already_saved: false, replaced_needs_info: true, total: 69 });
+    expect(db.tables.talent_claude_reviews).toHaveLength(1);
+    expect(db.tables.talent_claude_reviews[0]).toMatchObject({ recommendation: "no", total: 69 });
+  });
+});
+
+describe("size of what candidates send", () => {
+  it("keeps the newest reply first and cuts the rest to the budget", () => {
+    const reply = (id: string, body: string, file: string) => ({ gmail_id: id, thread_id: "t", sent_at: "", subject: "", from: "", body, attachments: [{ file_name: "p.md", mime_type: "text/markdown", size_bytes: 1, text: file, note: null }] });
+    const { replies, cut } = withinBudget([reply("new", "a".repeat(400), "b".repeat(400)), reply("old", "c".repeat(400), "d".repeat(400))], 1100);
+    expect(cut).toBe(true);
+    expect(replies[0].body).toHaveLength(400);
+    expect(replies[0].attachments[0].text).toHaveLength(400);
+    expect(replies[1].body.startsWith("c".repeat(200))).toBe(true);
+    expect(replies[1].attachments[0].text).toBeNull();
+    const total = replies.reduce((n, r) => n + r.body.length + r.attachments.reduce((m, f) => m + (f.text?.length ?? 0), 0), 0);
+    expect(total).toBeLessThan(1120);
+  });
+});
+
+describe("GitHub rate limits", () => {
+  it("stops the snapshot instead of passing off a half-read repo", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith("/repos/ravi-b/fleet")) return Response.json({ full_name: "ravi-b/fleet", html_url: "https://github.com/ravi-b/fleet", description: null, default_branch: "main", created_at: "", pushed_at: "" });
+      if (url.includes("/git/trees/")) return Response.json({ tree: [{ path: "src/app.ts", type: "blob", size: 10 }], truncated: false });
+      return new Response("", { status: 429 });
+    });
+    await expect(fetchRepoSnapshot("https://github.com/ravi-b/fleet", fetcher as unknown as typeof fetch)).rejects.toBeInstanceOf(GithubError);
+  });
+});
+
 describe("round 2: assessment scoring", () => {
   it("queues a candidate whose newest reply since the assessment has no score", async () => {
     const { t, deps } = tools(seed());
@@ -235,7 +323,7 @@ describe("round 2: assessment scoring", () => {
     const db = seed();
     const { t } = tools(db);
     await t.save_assessment_needs_info(caller(), { candidate_id: RAVI, submission_ref: "gmail:reply-1", summary: "No repository link in the reply yet." });
-    db.tables.talent_emails.push({ candidate_id: RAVI, workspace_id: WS, gmail_id: "reply-2", direction: "received", sent_at: "2026-12-10T12:00:00Z" });
+    db.tables.talent_emails.push({ candidate_id: RAVI, workspace_id: WS, gmail_id: "reply-2", direction: "received", from_address: "ravi@example.com", sent_at: "2026-12-10T12:00:00Z" });
     const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
     expect(queue.submissions[0]).toMatchObject({ candidate_id: RAVI, replied: "2026-12-10T12:00:00Z" });
   });

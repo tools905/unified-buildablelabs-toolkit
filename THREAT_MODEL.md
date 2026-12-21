@@ -23,7 +23,7 @@ and migration 079. The rest of the toolkit is out of scope here.
    and from storage, so talent tables are only reachable through the server tools.
 2. Server tool → data: `requireAdmin` checks the role in code with the service connection, then every query
    is filtered by `caller.workspaceId`.
-3. Model → write: writes go only to `talent_claude_reviews` and `talent_email_tasks.drafted_at/draft_url`.
+3. Model → write: writes go only to `talent_claude_reviews` and `talent_email_tasks.drafted_at/draft_url/draft_gmail_id`.
    Totals are recomputed on the server.
 4. Server → internet: only `api.github.com`, with owner and repo checked against GitHub's name rules; only
    Gmail and Google OAuth.
@@ -35,7 +35,10 @@ and migration 079. The rest of the toolkit is out of scope here.
 2. **A non-admin or a leaked token reads candidate data.** Control: 057 layers 1-3 plus `requireAdmin` plus
    the workspace filter. Gap: the admin check depends on `workspace_members` being correct (as the app does).
 3. **Unwanted email to a candidate.** Control: no send scope is used, and a draft needs a pending task
-   created by a human decision. Drafts are idempotent. Gap: none known.
+   created by a human decision. Drafts are idempotent. A draft made for a task that a person skips (or
+   that is skipped while the draft is being made) is deleted from Gmail; that delete is best effort, so a
+   failed delete can leave a stale draft, which still can't send itself. Gap: a stale draft could be sent
+   by hand by mistake.
 4. **SSRF or abuse via links.** Control: URL parsing allows only github.com owner/repo patterns, and calls
    always go to `https://api.github.com`. Live or portfolio links are fetched by Claude's own web fetch,
    never by our server.
@@ -56,7 +59,8 @@ and migration 079. The rest of the toolkit is out of scope here.
 4. No tool changes shelf, selection, role fit or rounds → tests "saves a suggestion without changing anything", "The round itself is a person's call".
 5. Assessment total and pass are computed on the server → "adds up the score itself and ignores a total"; mutation-checked.
 6. One Gmail draft per email task, even when two runs race → "makes only one draft when two runs ask at the same moment"; mutation-checked.
-7. Drafts only for pending, human-created tasks → "refuses an email nobody is waiting for".
+7. Drafts only for pending, human-created tasks → "refuses an email nobody is waiting for"; a draft made
+   while the task was skipped is removed → "removes the new draft from Gmail when a person skipped…".
 8. The server only calls api.github.com with validated names → "refuses anything that could point the server elsewhere", "only ever calls api.github.com".
 9. No code path sends email → "nothing sends candidate email" (greps `lib/` and `app/` for Gmail send endpoints and the send scope; checked against a planted call).
 10. `talent_claude_reviews` has RLS on, admin-read only, and no insert policy for users → migration 079. ⚠ Verify after applying with `select * from public.mcp_unprotected_tables();` (expect no rows).

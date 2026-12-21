@@ -55,6 +55,7 @@ export function fakeTalentDb(seed: TalentSeed) {
     let returning = false;
     let single: "one" | "maybe" | null = null;
     let limit: number | null = null;
+    let offset = 0;
     const filters: ((row: Row) => boolean)[] = [];
     const orders: { column: string; ascending: boolean }[] = [];
 
@@ -76,6 +77,7 @@ export function fakeTalentDb(seed: TalentSeed) {
       for (const order of [...orders].reverse()) {
         rows = [...rows].sort((a, b) => (a[order.column] < b[order.column] ? -1 : a[order.column] > b[order.column] ? 1 : 0) * (order.ascending ? 1 : -1));
       }
+      if (offset) rows = rows.slice(offset);
       if (limit !== null) rows = rows.slice(0, limit);
       if (single === "one") return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { code: "PGRST116", message: "not one row" } };
       if (single === "maybe") return { data: rows[0] ?? null, error: null };
@@ -130,6 +132,11 @@ export function fakeTalentDb(seed: TalentSeed) {
       },
       limit(count: number) {
         limit = count;
+        return chain;
+      },
+      range(from: number, to: number) {
+        offset = from;
+        limit = to - from + 1;
         return chain;
       },
       single() {

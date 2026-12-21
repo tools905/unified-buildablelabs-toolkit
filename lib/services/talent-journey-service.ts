@@ -16,7 +16,7 @@ import {
 } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { HeardFrom } from "@/lib/utils/talent-heard";
-import { createCandidateDraft } from "@/lib/services/talent-gmail-service";
+import { createCandidateDraft, deleteCandidateDraft } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ASSESSMENT_BRIEFS, type AssessmentBrief, type ClaudeReview } from "@/lib/utils/talent-claude";
 import { fillTemplate, gmailComposeUrl, pickTemplate } from "@/lib/utils/talent-journey";
@@ -233,7 +233,16 @@ export async function decide(
   // Emails for an earlier step that no longer apply (e.g. an invite after they were rejected) go.
   let taskId: string | null = null;
   if (parsed.verdict !== "note") {
-    await supabase.from("talent_email_tasks").update({ status: "skipped", done_at: now, done_by: input.userId }).eq("candidate_id", input.candidateId).eq("status", "pending");
+    const { data: outdated } = await supabase
+      .from("talent_email_tasks")
+      .update({ status: "skipped", done_at: now, done_by: input.userId })
+      .eq("candidate_id", input.candidateId)
+      .eq("status", "pending")
+      .select("draft_gmail_id");
+    // Drafts Claude already made for those emails would otherwise sit in Gmail next to the new one.
+    for (const draftId of (outdated ?? []).map((task: { draft_gmail_id: string | null }) => task.draft_gmail_id).filter(Boolean) as string[]) {
+      await deleteCandidateDraft(createAdminClient(), input.workspaceId, draftId).catch((error) => console.error("couldn't delete an outdated draft", error));
+    }
   }
   if (template) {
     const { data: task, error: taskError } = await supabase
@@ -348,7 +357,7 @@ export async function getGmailStatus(supabase: SupabaseClient<any>, workspaceId:
 export async function prepareEmail(
   supabase: SupabaseClient<any>,
   input: { workspaceId: string; candidateId: string; key: TemplateKey; fit: FitRole | null; account: string | null },
-): Promise<{ url: string; mode: "draft" | "reply" | "link" }> {
+): Promise<{ url: string; mode: "draft" | "reply" | "link"; draftId?: string }> {
   const { data: candidate, error } = await supabase
     .from("talent_candidates")
     .select("full_name, email, role, reference_code, fit_role, fit_role_other")
@@ -377,7 +386,7 @@ export async function prepareEmail(
       // Once there's an email trail with them, every email replies in it (the Assessment one too).
       reply: true,
     });
-    if (draft) return { url: draft.url, mode: draft.threaded ? "reply" : "draft" };
+    if (draft) return { url: draft.url, mode: draft.threaded ? "reply" : "draft", draftId: draft.draftId };
   } catch (draftError) {
     console.error("gmail draft failed, opening a plain draft instead", draftError);
   }

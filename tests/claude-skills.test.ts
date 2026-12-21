@@ -18,7 +18,6 @@ describe("Claude hiring skills", () => {
   });
 
   it("score each role against exactly the briefs the server accepts for it", async () => {
-    // @ts-expect-error plain JS module
     const { ROLES } = await import("../scripts/build-claude-skills.mjs");
     for (const role of ROLES as { fit: string; briefs: string[] }[]) {
       expect(role.briefs.sort(), role.fit).toEqual(ASSESSMENT_BRIEFS.filter((brief) => brief.fit === role.fit).map((brief) => brief.key).sort());

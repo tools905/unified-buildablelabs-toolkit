@@ -198,13 +198,23 @@ export type RepoSnapshot = {
   skipped: { path: string; reason: string }[];
 };
 
+// A missing or unreadable piece is skipped (and listed); a rate limit stops the snapshot, so a half-read repo is never
+// scored as if it were all there.
+function onlyMissing<T>(fallback: T) {
+  return (error: unknown): T => {
+    if (error instanceof GithubError && error.kind === "rate_limited") throw error;
+    return fallback;
+  };
+}
+
 export async function fetchRepoSnapshot(input: string, fetcher: Fetcher = fetch): Promise<RepoSnapshot> {
   const { owner, repo } = parseGithubRepo(input);
   const base = `/repos/${owner}/${repo}`;
   const info = await github<{ full_name: string; html_url: string; description: string | null; default_branch: string; created_at: string; pushed_at: string }>(base, fetcher);
   const [tree, commits] = await Promise.all([
     github<GhTree>(`${base}/git/trees/${encodeURIComponent(info.default_branch)}?recursive=1`, fetcher),
-    github<GhCommit[]>(`${base}/commits?per_page=100`, fetcher).catch(() => [] as GhCommit[]),
+    // An empty repo has no commits (409); a rate limit must not pass for "no history".
+    github<GhCommit[]>(`${base}/commits?per_page=100`, fetcher).catch(onlyMissing([] as GhCommit[])),
   ]);
 
   const all = tree.tree.filter((item) => item.type === "blob" && !item.path.split("/").some((part) => SKIP_DIRS.has(part)));
@@ -231,7 +241,7 @@ export async function fetchRepoSnapshot(input: string, fetcher: Fetcher = fetch)
       continue;
     }
     const path = item.path.split("/").map(encodeURIComponent).join("/");
-    const content = await github<string>(`${base}/contents/${path}?ref=${encodeURIComponent(info.default_branch)}`, fetcher, "application/vnd.github.raw+json").catch(() => null);
+    const content = await github<string>(`${base}/contents/${path}?ref=${encodeURIComponent(info.default_branch)}`, fetcher, "application/vnd.github.raw+json").catch(onlyMissing(null));
     if (content === null) {
       skipped.push({ path: item.path, reason: "could not be read" });
       continue;
