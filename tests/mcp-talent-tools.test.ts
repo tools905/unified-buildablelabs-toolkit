@@ -426,6 +426,15 @@ describe("round 2: work sent through the submission form", () => {
     expect(queue.submissions.map((item: any) => item.via)).toEqual(["email"]);
   });
 
+  it("scores a send without their code when the reply only confirms a start time", async () => {
+    const chat = { gmail_id: "reply-1", thread_id: "t", sent_at: "2026-12-06T09:00:00Z", subject: "Re: assessment", from: "ravi@example.com", body: "Yes, I'll start Monday.", attachments: [] };
+    const db = withForm([submission(SECOND, "2026-12-08T09:00:00Z", { confirmed: false })]);
+    const { t } = tools(db, { replies: vi.fn(async () => ({ connected: true as const, mailbox: "hiring@example.com", replies: [chat] })) });
+    const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
+    expect(queue.submissions.map((item: any) => item.via)).toEqual(["form"]);
+    expect(await t.get_assessment_submission(caller(), { candidate_id: RAVI })).toMatchObject({ via: "form", submission_ref: `form:${SECOND}`, sender_confirmed: false });
+  });
+
   it("refuses a score for work they've since replaced", async () => {
     const db = withForm([submission(FIRST, "2026-12-07T09:00:00Z"), submission(SECOND, "2026-12-08T09:00:00Z")]);
     const { t } = tools(db);

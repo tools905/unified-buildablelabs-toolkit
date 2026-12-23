@@ -39,6 +39,7 @@ export function SubmitForm() {
     if (who.name.trim().length < 2) return "Tell us your name.";
     if (!EMAIL.test(who.email.trim())) return "Add the email you applied with.";
     if (who.code.trim() && !parseCode(who.code)) return "Your code looks like BL-7F3A2C. Leave it empty if you don't have it.";
+    if (!brief) return "Pick the assignment you built.";
     for (const field of FIELDS) {
       const found = field.check(links[field.key]);
       if (found) return found;
@@ -110,9 +111,9 @@ export function SubmitForm() {
             <span className={hint}>In the email we sent you. It helps us match your work to you.</span>
           </label>
           <label className="block">
-            <span className={label}>Assignment · optional</span>
+            <span className={label}>Assignment · required</span>
             <select value={brief} onChange={(event) => setBrief(event.target.value)} className={`${input} [&>option]:bg-[#090a0e]`}>
-              <option value="">Not sure</option>
+              <option value="">Choose one</option>
               {ASSESSMENT_BRIEFS.map((item) => (
                 <option key={item.key} value={item.key}>
                   {item.label}

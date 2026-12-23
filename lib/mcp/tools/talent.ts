@@ -24,7 +24,7 @@ import { fetchGithubProfile, fetchRepoSnapshot, GithubError, parseGithubRepo, pa
 import { deleteCandidateDraft, readCandidateReplies, syncCandidateMail, type CandidateReply } from "@/lib/services/talent-gmail-service";
 import { prepareEmail } from "@/lib/services/talent-journey-service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { countedSubmission, encodeShellChars } from "@/lib/utils/assessment-submission";
+import { countedSubmission, encodeShellChars, hasEmailedWork } from "@/lib/utils/assessment-submission";
 import { ASSESSMENT_BRIEFS, briefLabel, PASS_MARK, scoreAssessment, type AssessmentBrief } from "@/lib/utils/talent-claude";
 import { fitLabel, type FitRole } from "@/lib/utils/talent";
 import type { TemplateKey } from "@/lib/utils/talent-journey";
@@ -383,7 +383,7 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
         rounds.map((round) => round.candidate_id),
         (part) => db.from("talent_candidates").select("id, full_name, email, fit_role, mail_synced_at").in("id", part),
       );
-      // A send without their code only counts while they have no reply by email.
+      // A send without their code only counts while they haven't emailed work.
       const byMail = rounds.filter((round) => !forms.get(round.id)?.confirmed);
       const mailIds = new Set(byMail.map((round) => round.candidate_id));
       // Bring their mail up to date first (otherwise Gmail is only looked at when someone opens a candidate).
@@ -392,11 +392,23 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
       await deps.syncMail(db, caller.workspaceId, syncOrder.slice(0, MAIL_SYNC_PER_CALL)).catch((error) => console.error("talent queue: mail sync failed", error));
       const emails = new Map(people.filter((person) => person.email).map((person) => [person.id, person.email!]));
       const [newest, done] = await Promise.all([newestReplies(db, byMail, emails), reviewedRefs(db, rounds.map((round) => round.candidate_id), "assessment")]);
+      // Most replies only confirm a start time. Read theirs to see, the same way the submission is read, so
+      // both name the same one.
+      const chatOnly = new Set<string>();
+      for (const round of byMail) {
+        const email = emails.get(round.candidate_id);
+        if (!forms.has(round.id) || !email || !newest.has(round.candidate_id)) continue;
+        const mail = await deps.replies(db, { workspaceId: caller.workspaceId, email, since: round.sent_at ?? round.started_at }).catch((error) => {
+          console.error("talent queue: couldn't read their emails", error);
+          return null;
+        });
+        if (mail && !(mail.connected && hasEmailedWork(mail.replies))) chatOnly.add(round.candidate_id);
+      }
       const due = rounds
         .flatMap((round) => {
           const reply = newest.get(round.candidate_id);
           const sent = forms.get(round.id);
-          const form = sent && (sent.confirmed || !reply) ? sent : undefined;
+          const form = sent && (sent.confirmed || !reply || chatOnly.has(round.candidate_id)) ? sent : undefined;
           const ref = form ? `form:${form.id}` : reply ? `gmail:${reply.gmail_id}` : null;
           if (!ref || done.has(`${round.candidate_id}|${ref}`)) return [];
           return [{ round, form, at: form ? form.created_at : reply!.sent_at }];
@@ -672,8 +684,8 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
           })
         : await reading;
     }
-    // Without their code it could be anyone's, so what they emailed wins.
-    const form = sentForm && (sentForm.confirmed || !(mail.connected && mail.replies.length)) ? sentForm : null;
+    // Without their code it could be anyone's, so work they emailed wins.
+    const form = sentForm && (sentForm.confirmed || !(mail.connected && hasEmailedWork(mail.replies))) ? sentForm : null;
     if (!form && !mail.connected) throw new McpToolFailure("unavailable", "Gmail isn't connected in Talent Bank, so their reply can't be read.");
     const emailed = mail.connected ? mail.replies : [];
     if (!form && !emailed.length) throw new McpToolFailure("not_found", "They haven't replied since the assessment was sent.");
