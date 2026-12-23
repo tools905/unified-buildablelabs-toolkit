@@ -28,7 +28,7 @@ capped by Anthropic's per-task limit (30/hour) and the form's own limit (40 appl
 ## Stage-2 submission form and video review
 - **`/submit` is public: no sign-in, no personal link.** A send is matched to someone at the Assessment step by
   their BL code, or else their email. So anyone who knows a candidate's email can send work in their name. Such
-  a send is stored as unconfirmed: it never replaces one sent with the code or work they emailed, the
+  a send is stored as unconfirmed: it never replaces one sent with the code or work they emailed (a link or file), the
   candidate card says who sent it, and the score lists it as unverified. With neither of those it is scored
   and marks the assessment as come back. An admin can confirm it. A shared code counts as theirs.
 - **The code is a credential here**, so the apply form no longer returns an existing candidate's code when

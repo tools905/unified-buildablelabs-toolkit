@@ -99,5 +99,5 @@ export const assessmentSubmissionSchema = z.object({
     })
     .transform((links) => links.map((link) => ({ label: link.label || "Link", url: safeHref(httpsUrl(link.url)!) }))),
   notes: z.preprocess((value) => (typeof value === "string" && value.trim() ? value.trim() : null), z.string().max(MAX_NOTES, `Keep the notes under ${MAX_NOTES} characters.`).nullable()),
-  brief: z.preprocess((value) => value || null, z.enum(ASSESSMENT_BRIEF_KEYS, "Pick the assignment you built.").nullable()),
+  brief: z.enum(ASSESSMENT_BRIEF_KEYS, "Pick the assignment you built."),
 });

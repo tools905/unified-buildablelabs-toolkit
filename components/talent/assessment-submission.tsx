@@ -57,7 +57,7 @@ export function AssessmentSubmissionCard({ submissions, round, onConfirm, pendin
       {counted.confirmed ? null : (
         <div className="mt-1 text-amber-300">
           <p>
-            Sent without their code by “{counted.sender_name}” ({counted.sender_email}). If they also replied by email, the email is scored instead until you confirm this.
+            Sent without their code by “{counted.sender_name}” ({counted.sender_email}). If they also emailed work (a link or a file), that is scored instead until you confirm this.
           </p>
           <button type="button" disabled={pending} onClick={() => onConfirm(counted.id)} className="mt-1 underline underline-offset-2 hover:text-foreground disabled:opacity-50">
             It&apos;s really theirs

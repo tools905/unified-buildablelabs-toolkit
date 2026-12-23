@@ -329,7 +329,7 @@ export async function readCandidateReplies(
     // Plain text loses link addresses that only live in the HTML, so the HTML's links are added to it.
     const htmlText = html?.body?.data ? htmlToText(fromBase64Url(html.body.data).toString("utf8")) : "";
     const plainText = plain?.body?.data ? fromBase64Url(plain.body.data).toString("utf8") : "";
-    const hrefs = [...new Set([...htmlText.matchAll(/\((https?:\/\/[^)\s]+)\)/g)].map((match) => match[1]))].filter((url) => !plainText.includes(url));
+    const hrefs = [...new Set([...withoutQuotedReply(htmlText).matchAll(/\((https?:\/\/[^)\s]+)\)/g)].map((match) => match[1]))].filter((url) => !plainText.includes(url));
     const body = withoutQuotedReply(plainText || htmlText) + (plainText && hrefs.length ? `\n\nLinks in the email: ${hrefs.join(" ")}` : "");
 
     const attachments: CandidateReply["attachments"] = [];

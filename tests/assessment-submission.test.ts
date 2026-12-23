@@ -4,7 +4,7 @@ import { fireAssessmentScore } from "@/lib/services/claude-review-trigger";
 import { isPublicRepo } from "@/lib/services/github-service";
 import { createCandidateDraft } from "@/lib/services/talent-gmail-service";
 import { prepareEmail } from "@/lib/services/talent-journey-service";
-import { countedSubmission, parseCode, promptsProblem, repoProblem, videoProblem } from "@/lib/utils/assessment-submission";
+import { countedSubmission, hasEmailedWork, parseCode, promptsProblem, repoProblem, videoProblem } from "@/lib/utils/assessment-submission";
 import { fillTemplate } from "@/lib/utils/talent-journey";
 import { assessmentSubmissionSchema } from "@/lib/validation/talent-schema";
 import { fakeTalentDb, type Row } from "./helpers/fake-talent-db";
@@ -24,7 +24,7 @@ const form = {
   promptsUrl: "https://docs.google.com/document/d/1AbCdEfGhIj/edit",
   extraLinks: [{ label: "", url: "" }, { label: "Workflow", url: "example.org/flow.json" }],
   notes: "  ",
-  brief: "",
+  brief: "fs-live-dispatch",
 };
 
 function seed(more: Record<string, Row[]> = {}) {
@@ -59,7 +59,7 @@ describe("which links the form takes", () => {
 
   it("fills in https, drops empty extra rows and names unnamed ones", () => {
     const parsed = assessmentSubmissionSchema.parse({ ...form, extraLinks: [{ label: "", url: "example.org/a" }, { label: "", url: "" }] });
-    expect(parsed).toMatchObject({ repoUrl: "https://github.com/octocat/Hello-World", notes: null, brief: null, extraLinks: [{ label: "Link", url: "https://example.org/a" }] });
+    expect(parsed).toMatchObject({ repoUrl: "https://github.com/octocat/Hello-World", notes: null, brief: "fs-live-dispatch", extraLinks: [{ label: "Link", url: "https://example.org/a" }] });
   });
 
   it("refuses a named extra link with no address, too many, and over-long notes", () => {
@@ -74,6 +74,24 @@ async function send(db: ReturnType<typeof seed>, answers: unknown, using: Parame
   const result = await submitAssessment(db.client, answers, using);
   return result.ok ? { ok: true, candidateId: await result.settle() } : result;
 }
+
+describe("work in an email reply", () => {
+  const reply = (body: string, attachments: { file_name: string; mime_type: string }[] = []) => [{ body, attachments }];
+
+  it("is a repository, video or prompts link, or a file", () => {
+    for (const body of ["Done: https://github.com/a/b.", "video http://youtu.be/abc", "(https://docs.google.com/document/d/abcdefgh/edit)", "https://gist.github.com/a/123"]) expect(hasEmailedWork(reply(body)), body).toBe(true);
+    expect(hasEmailedWork(reply("attached", [{ file_name: "work.zip", mime_type: "application/zip" }]))).toBe(true);
+  });
+
+  it("is not a confirmation, a signature or a calendar file", () => {
+    expect(hasEmailedWork(reply("Yes, I'll start Monday. -- https://github.com/meera https://www.linkedin.com/in/meera https://meera.dev"))).toBe(false);
+    expect(hasEmailedWork(reply("ok", [{ file_name: "logo.png", mime_type: "image/png" }, { file_name: "invite.ics", mime_type: "text/calendar" }]))).toBe(false);
+  });
+
+  it("needs an assignment picked on the form", () => {
+    expect(assessmentSubmissionSchema.safeParse({ ...form, brief: "" }).success).toBe(false);
+  });
+});
 
 describe("sending the form", () => {
   it("matches by code and marks the assessment as come back", async () => {

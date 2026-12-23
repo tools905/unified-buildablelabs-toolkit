@@ -68,3 +68,19 @@ export function parseCode(value: string) {
 export function countedSubmission<T extends { confirmed: boolean }>(newestFirst: T[]) {
   return newestFirst.find((item) => item.confirmed) ?? newestFirst[0];
 }
+
+// Whether their replies hold work (a repository, video or prompts link, or a file) and not just talk. Every
+// candidate replies to confirm a start time, so a reply alone mustn't outrank what they sent through the form.
+export function hasEmailedWork(replies: { body: string; attachments: { file_name: string; mime_type: string }[] }[]) {
+  const isWorkLink = (found: string) => {
+    const url = found.replace(/[.,;:!?]+$/, "").replace(/^http:/i, "https:");
+    if (repoProblem(url) === null || videoProblem(url) === null) return true;
+    // A github.com address that isn't a repository is a profile, as found in signatures.
+    return promptsProblem(url) === null && httpsUrl(url)!.hostname !== "github.com";
+  };
+  return replies.some(
+    (reply) =>
+      reply.attachments.some((file) => !file.mime_type.startsWith("image/") && !/\.(ics|vcf|asc|p7s)$/i.test(file.file_name)) ||
+      (reply.body.match(/https?:\/\/[^\s)<>"'\]]+/gi) ?? []).some(isWorkLink),
+  );
+}

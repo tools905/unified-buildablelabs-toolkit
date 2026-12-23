@@ -58,14 +58,14 @@ repo or email can't talk Claude into a decision, because no tool makes decisions
 
 ## The stage-2 submission form
 
-One form for everyone, `/teams/submit`. It asks for name, email, an optional BL code, a public GitHub repo,
+One form for everyone, `/teams/submit`. It asks for name, email, an optional BL code, the assignment, a public GitHub repo,
 a demo video (Drive, YouTube, Loom) and a prompts file (Docs, Drive, GitHub), plus optional links and notes.
 Candidates can send it again; the newest is scored.
 
 It is matched to someone at the Assessment step by code, or else by email:
 - **With their code**: theirs.
 - **Email only**: attached to them but flagged "Sent without their code". It never replaces one sent with
-  the code, and if they also replied by email, the email is scored. **It's really theirs** on the card
+  the code, and if they also emailed work (a link or a file, not just a reply), that is scored. **It's really theirs** on the card
   makes it count.
 - **Neither**: held under **Unmatched submissions** on the Talent Bank page. Attach it or remove it. There is
   no email alert for these, so look there if someone says they submitted and their card is empty.
