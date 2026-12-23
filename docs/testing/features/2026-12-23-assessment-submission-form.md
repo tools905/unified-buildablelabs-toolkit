@@ -97,13 +97,38 @@ applied to production and the four Assessment templates carry `{submit_link}` an
 | YouTube video in `bl-assessment` | First try: 403 and a faster-whisper error. After the fixes: ok, 4 frames, 3-line transcript with one wrong word | Pass |
 | `bl-assessment` reaches Talent Bank and lists the 4 skills | Read-only run worked; queue empty | Pass |
 
-**Not verified:** the instant API trigger has never fired; no real scoring run; no Loom or Drive video
-downloaded; a fresh password login after #39; the Gmail draft.
+**Not verified at rollout:** the instant API trigger, a real scoring run, a Loom or Drive video download, a fresh
+password login after #39, the Gmail draft. The first two were run later the same day (below).
+
+## End-to-end run on production (2026-12-23, 07:43 to 07:50 UTC)
+
+A `TEST` applicant, using a public repo, YouTube video and `PROMPTS.md` as sample work. Both forms were sent with
+**API calls to the endpoints the forms use, not by filling them in a browser**, so the form screens, their
+in-browser checks and the upload control were not exercised. The admin steps were done by a person.
+
+| Step | Observed | Pass/Fail |
+|---|---|---|
+| Delete the old test record, apply again with the same details and resume | New record. A first send without `consent` was refused with 400 | Pass |
+| Instant profile review | Run started about 2 s after the send; review saved about 20 s after: maybe, Full-Stack. An earlier run on the same resume suggested Backend + AI | Pass |
+| Portfolio and LinkedIn in the review run | Blocked by the cloud environment's network; review was resume only | Fail (known) |
+| Admin moves them to In process | Assessment round current, no brief set on it | Pass |
+| Send the submission with their code | 200; matched, `confirmed=true`, brief `fs-live-dispatch`, round marked received by `form` | Pass |
+| Instant scoring trigger (first time it has fired) | Run `bl-assessment-score-now` started about 2 s after the send | Pass |
+| Scoring, YouTube video in the cloud | 04:22 video downloaded with frames and transcript; 83/100, pass mark 70, saved about 2 min 20 s after the send | Pass |
+| Human decides | Score saved as a suggestion; round unchanged; the run did not draft or send an email | Pass |
+
+**Still not verified:** both forms filled in a real browser for this flow, the score card on screen, a Loom or Drive
+video, a fresh password login after #39, the Gmail draft.
+
+**Found:** `bl-profile-review-now` has connectors besides Content Board (Sheets, Calendar, Granola and others),
+against `docs/claude/bl-profile-review-now.md`. It reads resumes from strangers, so remove them.
 
 ## Still to do
 - [ ] Connect Gmail to Talent Bank. None is connected, so no drafts, send detection or email replies.
 - [ ] Send the Assessment email to the 19 people at that step with no send recorded (the template has the link).
-- [ ] After the first real submission: check the score card and that the task ran straight away.
+- [ ] After the first real submission: check the score card on screen (the task running straight away is confirmed).
+- [ ] Keep only Content Board on `bl-profile-review-now`.
+- [ ] Delete the `TEST` candidate after the demo.
 - [ ] Check the first Loom or Drive video. If transcripts are poor, try a larger Whisper model or Groq.
 
 ## Result summary (before deployment)
