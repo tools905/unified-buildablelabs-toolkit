@@ -1,6 +1,6 @@
 # Claude hiring automation (Talent Bank)
 
-Claude reviews new applicants, scores assessment submissions and puts the follow-up emails in Gmail drafts.
+Claude reviews new applicants, scores assessment submissions (repo, demo video, prompts) and puts the follow-up emails in Gmail drafts.
 It runs on our Claude plan through the **Team Connect connector**, four **skills** and one **scheduled task**,
 with no model API key. People still make every decision and press every Send.
 
@@ -17,7 +17,7 @@ Gmail (people): open the draft, edit if needed, Send
 |---|---|---|
 | New application arrives | — | Reads resume, answers, GitHub, portfolio; saves yes/maybe/no + suggested role fit |
 | Worth an assessment? | **You**: role fit (one click to accept Claude's), brief, then **Move to In process** | Drafts the Assessment email for that role |
-| Candidate replies with their repo | — | Scores it /100 against the brief (pass mark 70), with evidence and interview questions |
+| Candidate submits through the form (or replies by email) | — | Scores it /100 against the brief (pass mark 70), with evidence and interview questions. Form: straight away; email: next sweep |
 | Passed? | **You**: **Select** or **Reject** | Drafts the Technical & Quality invite, or the rejection |
 | Later rounds, offer | **You** | Drafts the email each decision asks for |
 
@@ -56,6 +56,29 @@ repo or email can't talk Claude into a decision, because no tool makes decisions
    hourly (the shortest the form offers), run in the cloud. For instant reviews of new applicants, also set up
    [bl-profile-review-now.md](bl-profile-review-now.md).
 
+## The stage-2 submission form
+
+One form for everyone, `/teams/submit`. It asks for name, email, an optional BL code, a public GitHub repo,
+a demo video (Drive, YouTube, Loom) and a prompts file (Docs, Drive, GitHub), plus optional links and notes.
+Candidates can send it again; the newest is scored.
+
+It is matched to someone at the Assessment step by code, or else by email:
+- **With their code**: theirs.
+- **Email only**: attached to them but flagged "Sent without their code". It never replaces one sent with
+  the code, and if they also replied by email, the email is scored. **It's really theirs** on the card
+  makes it count.
+- **Neither**: held under **Unmatched submissions** on the Talent Bank page. Attach it or remove it. There is
+  no email alert for these, so look there if someone says they submitted and their card is empty.
+
+To turn it on, in this order:
+1. Apply `supabase/migrations/082_assessment_submissions.sql` **before** deploying: the candidate panel and
+   the queue read the new table.
+2. Deploy.
+3. Talent Bank → Emails → Assessment: put `{submit_link}` where the link should go (left out, it's added at
+   the end, with their code) and remove any "reply with your repo" wording. For people already emailed, use
+   **Copy submission link and code** on their card.
+4. Set up [bl-assessment-score-now.md](bl-assessment-score-now.md) and re-upload the plugin.
+
 ## Who owns what
 - **Plugin (skills)**: organization-wide, so any admin's Claude has the same rubric and briefs.
 - **Scheduled tasks** `bl-hiring-sweep` (hourly) and `bl-profile-review-now` (API trigger): personal to
@@ -75,7 +98,8 @@ repo or email can't talk Claude into a decision, because no tool makes decisions
 
 ## Known limits
 
-- Claude can't be woken by an email arriving. The sweep polls hourly; new applications also trigger an instant review (bl-profile-review-now).
+- Claude can't be woken by an email arriving. The sweep polls hourly; new applications and form submissions trigger a run straight away (bl-profile-review-now, bl-assessment-score-now).
+- A video that can't be downloaded from the cloud machine doesn't block the score; the review says it wasn't watched.
 - LinkedIn usually refuses automated reads, so it often shows under "Couldn't check". GitHub, the resume and
   the answers carry the review.
 - Each run handles a few candidates (5 reviews, 3 scores, 10 drafts). Anything more waits for the next run.

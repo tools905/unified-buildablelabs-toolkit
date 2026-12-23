@@ -20,8 +20,9 @@ import { Button } from "@/components/ui/button";
 import { EmailPrompt } from "@/components/talent/email-prompt";
 import { ClaudeReviewCard } from "@/components/talent/claude-review";
 import { CandidateSubmissions } from "@/components/talent/submissions";
-import { addRoundAction, decideAction, finishEmailTaskAction, removeRoundAction, setAssessmentBriefAction, setFitAction } from "@/lib/client-actions/talent-bank";
-import type { EmailTask, EmailTemplate, TalentEmail, TalentSubmission } from "@/lib/services/talent-journey-service";
+import { AssessmentSubmissionCard, CopySubmissionLink } from "@/components/talent/assessment-submission";
+import { addRoundAction, confirmSubmissionAction, decideAction, finishEmailTaskAction, removeRoundAction, setAssessmentBriefAction, setFitAction } from "@/lib/client-actions/talent-bank";
+import type { AssessmentSubmission, EmailTask, EmailTemplate, TalentEmail, TalentSubmission } from "@/lib/services/talent-journey-service";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { cn } from "@/lib/utils/cn";
@@ -43,7 +44,7 @@ import {
   type Verdict,
 } from "@/lib/utils/talent-journey";
 
-type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[]; submissions: TalentSubmission[]; claudeReviews: ClaudeReview[] };
+type Journey = { rounds: TalentRound[]; decisions: TalentDecision[]; emails: TalentEmail[]; tasks: EmailTask[]; submissions: TalentSubmission[]; claudeReviews: ClaudeReview[]; assessmentSubmissions: AssessmentSubmission[] };
 type Tab = "story" | "sent" | "profile";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -281,6 +282,7 @@ export function CandidateWorkspace({
                 ))}
               </select>
             </label>
+            <CopySubmissionLink key={current.id} code={candidate.reference_code} />
             {!gmailConnected ? (
               <p className="text-[11px] text-muted-foreground sm:col-span-2">These fill in by themselves from Gmail once it&apos;s connected (Emails, at the top of Talent Bank).</p>
             ) : null}
@@ -318,6 +320,8 @@ export function CandidateWorkspace({
             ))}
           </ul>
         ) : null}
+
+        {inProcess && journey ? <AssessmentSubmissionCard submissions={journey.assessmentSubmissions} round={rounds.find((round) => round.kind === "assessment") ?? null} pending={pending} onConfirm={(id) => act(() => confirmSubmissionAction(id))} /> : null}
 
         {shownReview ? (
           <ClaudeReviewCard

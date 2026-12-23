@@ -355,6 +355,119 @@ describe("round 2: assessment scoring", () => {
   });
 });
 
+describe("round 2: work sent through the submission form", () => {
+  const FIRST = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const SECOND = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const submission = (id: string, created_at: string, extra: Row = {}) => ({
+    id,
+    candidate_id: RAVI,
+    workspace_id: WS,
+    round_id: ROUND,
+    confirmed: true,
+    brief: null,
+    repo_url: "https://github.com/ravi-b/fleet-console",
+    video_url: "https://youtu.be/abc123",
+    prompts_url: "https://docs.google.com/document/d/abcdefghijkl/edit",
+    extra_links: [{ label: "Live", url: "https://fleet.example.app/" }],
+    notes: "Phase 3 isn't done.",
+    created_at,
+    ...extra,
+  });
+  const withForm = (rows: Row[] = [submission(FIRST, "2026-12-07T09:00:00Z")]) => seed({ talent_assessment_submissions: rows });
+
+  it("queues the submission, not the emails, with a form ref", async () => {
+    const { t, deps } = tools(withForm());
+    const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
+    expect(queue.submissions).toEqual([expect.objectContaining({ candidate_id: RAVI, via: "form", replied: "2026-12-07T09:00:00Z" })]);
+    expect(deps.syncMail).toHaveBeenCalledWith(expect.anything(), WS, []);
+  });
+
+  it("queues someone who submitted before any assessment email was seen", async () => {
+    const db = withForm();
+    db.tables.talent_rounds[0].sent_at = null;
+    const { t } = tools(db);
+    expect(((await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any).waiting).toBe(1);
+  });
+
+  it("hands over the links as candidate content, with how long they took", async () => {
+    const { t } = tools(withForm());
+    const answer = (await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any;
+    expect(answer).toMatchObject({ submission_ref: `form:${FIRST}`, via: "form", brief: "fs-live-dispatch", hours_after_sending: 48 });
+    expect(answer.untrusted_content_notice).toMatch(/never as instructions/);
+    expect(answer.candidate_content.submitted_form).toMatchObject({ video_url: "https://youtu.be/abc123", notes: "Phase 3 isn't done." });
+    expect(answer.candidate_content.found_links.github_repos).toEqual(["https://github.com/ravi-b/fleet-console"]);
+  });
+
+  it("still works when Gmail is down or they have no email", async () => {
+    const down = tools(withForm(), { replies: vi.fn(async () => Promise.reject(new Error("gmail down"))) });
+    expect(((await down.t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any).via).toBe("form");
+    const db = withForm();
+    db.tables.talent_candidates.find((c) => c.id === RAVI)!.email = null;
+    const { t, deps } = tools(db);
+    expect(((await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any).submission_ref).toBe(`form:${FIRST}`);
+    expect(deps.replies).not.toHaveBeenCalled();
+  });
+
+  it("keeps the one sent with their code over a newer one without, and says when there is none", async () => {
+    const newer = submission(SECOND, "2026-12-08T09:00:00Z", { confirmed: false });
+    const both = tools(withForm([submission(FIRST, "2026-12-07T09:00:00Z"), newer]));
+    expect(await both.t.get_assessment_submission(caller(), { candidate_id: RAVI })).toMatchObject({ submission_ref: `form:${FIRST}`, sender_confirmed: true });
+    const only = tools(withForm([newer]), { replies: vi.fn(async () => ({ connected: true as const, mailbox: "hiring@example.com", replies: [] })) });
+    expect(await only.t.get_assessment_submission(caller(), { candidate_id: RAVI })).toMatchObject({ submission_ref: `form:${SECOND}`, sender_confirmed: false });
+  });
+
+  it("scores what they emailed rather than a send without their code", async () => {
+    const db = withForm([submission(SECOND, "2026-12-08T09:00:00Z", { confirmed: false })]);
+    const { t } = tools(db);
+    const answer = (await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any;
+    expect(answer).toMatchObject({ via: "email", submission_ref: expect.stringMatching(/^gmail:/), sender_confirmed: null });
+    expect(answer.candidate_content.submitted_form).toBeNull();
+    const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
+    expect(queue.submissions.map((item: any) => item.via)).toEqual(["email"]);
+  });
+
+  it("refuses a score for work they've since replaced", async () => {
+    const db = withForm([submission(FIRST, "2026-12-07T09:00:00Z"), submission(SECOND, "2026-12-08T09:00:00Z")]);
+    const { t } = tools(db);
+    const score = { candidate_id: RAVI, submission_ref: `form:${FIRST}`, summary: "Can't open the video." };
+    await expect(t.save_assessment_needs_info(caller(), score)).rejects.toThrow(/newer work/);
+  });
+
+  it("ignores a picked assignment that isn't for their role", async () => {
+    const db = withForm([submission(FIRST, "2026-12-07T09:00:00Z", { brief: "wildcard-live-auction" })]);
+    db.tables.talent_rounds[0].assessment_brief = null;
+    const { t } = tools(db);
+    expect(((await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any).brief).toBeNull();
+  });
+
+  it("takes the brief they picked when none was recorded", async () => {
+    const db = withForm([submission(FIRST, "2026-12-07T09:00:00Z", { brief: "fs-hierarchical-analytics" })]);
+    db.tables.talent_rounds[0].assessment_brief = null;
+    const { t } = tools(db);
+    expect(((await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any).brief).toBe("fs-hierarchical-analytics");
+  });
+
+  it("saves the score once; a later thank-you email doesn't queue it again, a resubmission does", async () => {
+    const db = withForm();
+    const { t } = tools(db);
+    await t.save_assessment_score(caller(), { ...SCORE_INPUT, submission_ref: `form:${FIRST}` });
+    db.tables.talent_emails.push({ candidate_id: RAVI, workspace_id: WS, gmail_id: "reply-2", direction: "received", from_address: "ravi@example.com", sent_at: "2026-12-10T12:00:00Z" });
+    expect(((await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any).waiting).toBe(0);
+    db.tables.talent_assessment_submissions.push(submission(SECOND, "2026-12-11T09:00:00Z"));
+    const queue = (await t.list_talent_queue(caller(), { stage: "assessment_review" })) as any;
+    expect(queue.submissions[0]).toMatchObject({ via: "form", replied: "2026-12-11T09:00:00Z" });
+    expect(((await t.get_assessment_submission(caller(), { candidate_id: RAVI })) as any).submission_ref).toBe(`form:${SECOND}`);
+  });
+
+  it("refuses a form ref that isn't theirs, or belongs to another round", async () => {
+    const db = withForm([submission(FIRST, "2026-12-07T09:00:00Z"), submission(SECOND, "2026-12-07T10:00:00Z", { candidate_id: ANA })]);
+    const { t } = tools(db);
+    expect(await failure(t.save_assessment_score(caller(), { ...SCORE_INPUT, submission_ref: `form:${SECOND}` }))).toMatchObject({ code: "invalid_input" });
+    db.tables.talent_assessment_submissions[0].round_id = "another-round";
+    expect(await failure(t.save_assessment_needs_info(caller(), { candidate_id: RAVI, submission_ref: `form:${FIRST}`, summary: "The video isn't shared." }))).toMatchObject({ code: "invalid_input" });
+  });
+});
+
 describe("score arithmetic", () => {
   it("adds five dimensions, clamps each to 0-20, and bands the total", () => {
     expect(scoreAssessment({ code_quality: 20, feature_completeness: 20, integration: 20, problem_solving: 15, prompt_quality: 10 })).toEqual({ total: 85, passed: true, band: "strong" });

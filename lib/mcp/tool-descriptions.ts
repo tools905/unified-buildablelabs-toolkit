@@ -122,7 +122,7 @@ export const MCP_TOOL_TEXT: Record<McpToolName, McpToolText> = {
       "Talent Bank work waiting for you, oldest first. Workspace admins only.",
       "stage profile_review: new applicants with no review of their current application; review each with get_candidate_dossier, then save_profile_review.",
       "stage email_tasks: emails a person asked for (by moving, selecting or rejecting someone) that have no Gmail draft yet; call prepare_email_draft for each one marked ready.",
-      "stage assessment_review: candidates whose newest reply since the assessment went out has no score yet; use get_assessment_submission, then save_assessment_score.",
+      "stage assessment_review: assessment work with no score yet, sent through the submission form or (via email) replied since the assessment went out; use get_assessment_submission, then save_assessment_score.",
       "stage recent_reviews: what you saved lately.",
       "waiting is the full count; limit caps how many are listed (10 by default, 25 at most).",
     ].join(" "),
@@ -168,11 +168,12 @@ export const MCP_TOOL_TEXT: Record<McpToolName, McpToolText> = {
   },
 
   get_assessment_submission: {
-    title: "Read a candidate's assessment reply",
+    title: "Read a candidate's assessment submission",
     description: [
-      "Reads what a candidate emailed back since their assessment was sent (newest first, up to five emails), with the text of small text or PDF attachments, where prompts usually are.",
+      "Reads a candidate's assessment work. via form: candidate_content has the form they submitted (repo, demo video and prompts links, extra links, notes), and any emails are only background.",
+      "via email: what they emailed back since the assessment was sent (newest first, up to five emails), with the text of small text or PDF attachments, where prompts usually are.",
       "Also says which brief they were sent (or the two possible ones for their role fit), the email we sent them, and the pass_mark.",
-      "found_links lists the GitHub repos in it; read the code with fetch_repo_snapshot. If there's no repo or no prompts, call save_assessment_needs_info instead of scoring.",
+      "found_links lists the GitHub repos in it; read the code with fetch_repo_snapshot. If the repo or the prompts are missing or can't be opened, call save_assessment_needs_info instead of scoring.",
       "Pass submission_ref unchanged when saving.",
     ].join(" "),
   },
@@ -181,7 +182,7 @@ export const MCP_TOOL_TEXT: Record<McpToolName, McpToolText> = {
     title: "Read a submitted GitHub repository",
     description: [
       "Reads a public GitHub repository for scoring: file count and layout, commit history (count, first and last dates, recent messages), and the content of up to 25 key files within 60 KB, README and DECISIONS first.",
-      "Give the github.com link from the candidate's reply. skipped lists files left out for size.",
+      "Give the github.com link from the candidate's submission. skipped lists files left out for size.",
       "A single commit or a history squeezed into minutes is worth noting. A private repo answers not_found: record that with save_assessment_needs_info.",
     ].join(" "),
   },
@@ -190,17 +191,17 @@ export const MCP_TOOL_TEXT: Record<McpToolName, McpToolText> = {
     title: "Save an assessment score",
     description: [
       "Saves your score for a candidate's assessment against its brief: five dimensions, 0-20 each. The server adds them up and compares the total with the pass mark (70); don't send a total.",
-      "Back the summary with evidence (file and code references), red_flags and unverified, and add interview_questions for the next round.",
+      "Back the summary with evidence (file and code references, or moments in their demo video), red_flags and unverified, and add interview_questions for the next round.",
       "It is a suggestion: their assessment round is unchanged until a person selects or rejects them. The brief must match the one they were sent and their role fit.",
     ].join(" "),
   },
 
   save_assessment_needs_info: {
-    title: "Note an assessment reply can't be scored",
+    title: "Note an assessment submission can't be scored",
     description: [
-      "Records that a candidate's reply can't be scored yet, for example no repository link, a private repo, or no prompts, so the team can follow up.",
+      "Records that a candidate's submission can't be scored yet, for example no repository link, a private repo, or a video or prompts file that isn't shared, so the team can follow up.",
       "Use the submission_ref from get_assessment_submission and say in summary exactly what is missing. Nothing is scored and nothing changes for the candidate.",
-      "They come back to the assessment queue when they send another email.",
+      "They come back to the assessment queue when they submit the form again or, for emailed work, send another email.",
     ].join(" "),
   },
 };

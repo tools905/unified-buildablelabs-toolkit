@@ -8,8 +8,9 @@ import { CandidateForm } from "@/components/talent/candidate-form";
 import { CandidatePanel } from "@/components/talent/candidate-panel";
 import { FormLinkDialog } from "@/components/talent/form-link-dialog";
 import { ImportDialog } from "@/components/talent/import-dialog";
+import { UnmatchedSubmissionsDialog } from "@/components/talent/unmatched-submissions-dialog";
 import { EmailTemplatesDialog, type GmailStatus } from "@/components/talent/email-templates-dialog";
-import type { EmailTemplate } from "@/lib/services/talent-journey-service";
+import type { EmailTemplate, UnmatchedSubmission } from "@/lib/services/talent-journey-service";
 import { nextStepFor, type NextStep } from "@/lib/utils/talent-journey";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar } from "@/components/talent/avatar";
@@ -34,6 +35,7 @@ export function TalentBank({
   templates,
   gmail,
   mailAccount,
+  unmatched,
 }: {
   candidates: TalentCandidate[];
   workspaceId: string;
@@ -42,13 +44,14 @@ export function TalentBank({
   templates: EmailTemplate[];
   gmail: GmailStatus;
   mailAccount: string | null;
+  unmatched: { submissions: UnmatchedSubmission[]; total: number; waitingIds: string[] };
 }) {
   const [view, setView] = useState<View>({ kind: "shelf", shelf: "new" });
   const [fit, setFit] = useState<FitRole | "unset" | "">("");
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "cards">("list");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"add" | "link" | "import" | "emails" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "link" | "import" | "emails" | "unmatched" | null>(null);
   // Back from Google after connecting Gmail: say how it went, once.
   const [gmailNotice, setGmailNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -163,6 +166,12 @@ export function TalentBank({
           <button type="button" aria-pressed={view.kind === "emails"} onClick={() => setView(view.kind === "emails" ? { kind: "shelf", shelf: "new" } : { kind: "emails" })} className={cn(pill(view.kind === "emails"), "h-9")}>
             <Mail className="h-3.5 w-3.5 text-primary-hover" />
             Emails to send <span className="tabular-nums text-muted-foreground">{counts.emails}</span>
+          </button>
+        ) : null}
+        {unmatched.submissions.length ? (
+          <button type="button" onClick={() => setDialog("unmatched")} className={cn(pill(false), "h-9")}>
+            <FileText className="h-3.5 w-3.5 text-amber-400" />
+            Unmatched submissions <span className="tabular-nums text-muted-foreground">{unmatched.total}</span>
           </button>
         ) : null}
         <span className="flex h-9 items-center border border-border p-0.5" role="group" aria-label="Layout">
@@ -354,6 +363,14 @@ export function TalentBank({
           gmailDrafts={gmail.drafts}
           onEditTemplates={() => setDialog("emails")}
           onClose={() => setOpenId(null)}
+        />
+      ) : null}
+      {dialog === "unmatched" ? (
+        <UnmatchedSubmissionsDialog
+          submissions={unmatched.submissions}
+          total={unmatched.total}
+          candidates={candidates.filter((candidate) => unmatched.waitingIds.includes(candidate.id)).map((candidate) => ({ id: candidate.id, name: displayName(candidate.full_name) }))}
+          onClose={() => setDialog(null)}
         />
       ) : null}
       {dialog === "add" ? <CandidateForm workspaceId={workspaceId} onClose={() => setDialog(null)} /> : null}

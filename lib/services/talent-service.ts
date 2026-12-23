@@ -365,7 +365,8 @@ export async function submitApplication(
     await emailAdmins(admin, workspaceId, { name: answers.fullName, role: answers.role ?? null, files: files.length, again: changed }).catch((emailError) =>
       console.error("talent application email failed", emailError),
     );
-    return { ok: true as const, reference: `BL-${existing.reference_code}`, updated: true, candidateId: existing.id as string };
+    // No reference back: anyone can apply with someone's email, and their code confirms their submissions.
+    return { ok: true as const, reference: null, updated: true, candidateId: existing.id as string };
   }
 
   const { data: row, error } = await admin
@@ -410,7 +411,7 @@ export async function submitApplication(
           answers: { built: answers.built ?? null, why: answers.why ?? null },
         },
       });
-      return { ok: true as const, reference: `BL-${first.reference_code}`, updated: true, candidateId: first.id as string };
+      return { ok: true as const, reference: null, updated: true, candidateId: first.id as string };
     }
   }
   if (error) {

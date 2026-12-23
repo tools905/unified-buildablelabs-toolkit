@@ -18,6 +18,7 @@ import type { FitRole, TalentShelf } from "@/lib/utils/talent";
 import type { HeardFrom } from "@/lib/utils/talent-heard";
 import { createCandidateDraft, deleteCandidateDraft } from "@/lib/services/talent-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { publicLink } from "@/lib/utils/app-url";
 import { ASSESSMENT_BRIEFS, type AssessmentBrief, type ClaudeReview } from "@/lib/utils/talent-claude";
 import { fillTemplate, gmailComposeUrl, pickTemplate } from "@/lib/utils/talent-journey";
 
@@ -58,12 +59,27 @@ export type TalentSubmission = {
   files: { id: string; kind: "resume" | "work"; file_name: string; size_bytes: number }[];
 };
 
+export type AssessmentSubmission = {
+  id: string;
+  round_id: string;
+  sender_name: string;
+  sender_email: string;
+  confirmed: boolean;
+  brief: AssessmentBrief | null;
+  repo_url: string;
+  video_url: string;
+  prompts_url: string;
+  extra_links: { label: string; url: string }[];
+  notes: string | null;
+  created_at: string;
+};
+
 export type EmailTemplate = { key: TemplateKey; fit_role: TemplateRole; subject: string; body: string; cc: string[]; bcc: string[]; updated_at: string | null };
 // draft_url: Claude already put this email in Gmail drafts (migration 079).
 export type EmailTask = { id: string; key: TemplateKey; status: "pending" | "opened" | "skipped"; created_at: string; draft_url: string | null };
 
 export async function getJourney(supabase: SupabaseClient<any>, candidateId: string) {
-  const [rounds, decisions, emails, tasks, submissions, claudeReviews] = await Promise.all([
+  const [rounds, decisions, emails, tasks, submissions, claudeReviews, assessmentSubmissions] = await Promise.all([
     supabase.from("talent_rounds").select(ROUND_SELECT).eq("candidate_id", candidateId).order("position"),
     supabase
       .from("talent_decisions")
@@ -83,8 +99,14 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
       .eq("candidate_id", candidateId)
       .order("created_at", { ascending: false })
       .limit(10),
+    supabase
+      .from("talent_assessment_submissions")
+      .select("id, round_id, sender_name, sender_email, confirmed, brief, repo_url, video_url, prompts_url, extra_links, notes, created_at")
+      .eq("candidate_id", candidateId)
+      .order("created_at", { ascending: false })
+      .limit(500),
   ]);
-  for (const result of [rounds, decisions, emails, tasks, submissions, claudeReviews]) if (result.error) throw result.error;
+  for (const result of [rounds, decisions, emails, tasks, submissions, claudeReviews, assessmentSubmissions]) if (result.error) throw result.error;
   const fileIds = [...new Set((submissions.data ?? []).flatMap((submission: { file_ids: string[] }) => submission.file_ids ?? []))];
   const { data: files } = fileIds.length
     ? await supabase.from("talent_files").select("id, kind, file_name, size_bytes").in("id", fileIds)
@@ -99,6 +121,7 @@ export async function getJourney(supabase: SupabaseClient<any>, candidateId: str
     emails: (emails.data ?? []) as TalentEmail[],
     tasks: (tasks.data ?? []) as EmailTask[],
     claudeReviews: (claudeReviews.data ?? []) as ClaudeReview[],
+    assessmentSubmissions: (assessmentSubmissions.data ?? []) as AssessmentSubmission[],
     submissions: (submissions.data ?? []).map(({ file_ids, ...submission }: { file_ids: string[] } & Record<string, unknown>) => ({
       ...submission,
       files: (file_ids ?? []).map((id) => fileById.get(id)).filter(Boolean),
@@ -318,6 +341,27 @@ export async function listTemplates(supabase: SupabaseClient<any>, workspaceId: 
   return (data ?? []) as EmailTemplate[];
 }
 
+export type UnmatchedSubmission = Pick<AssessmentSubmission, "id" | "sender_name" | "sender_email" | "brief" | "repo_url" | "video_url" | "prompts_url" | "extra_links" | "notes" | "created_at"> & {
+  sender_code: string | null;
+};
+
+// Sent through the form but matched to no one, plus who is waiting at the assessment step to attach it to.
+export async function listUnmatchedSubmissions(supabase: SupabaseClient<any>, workspaceId: string) {
+  const [{ data: submissions, error, count }, { data: rounds, error: roundError }] = await Promise.all([
+    supabase
+      .from("talent_assessment_submissions")
+      .select("id, sender_name, sender_email, sender_code, brief, repo_url, video_url, prompts_url, extra_links, notes, created_at", { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .is("candidate_id", null)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase.from("talent_rounds").select("candidate_id").eq("workspace_id", workspaceId).eq("kind", "assessment").eq("status", "current"),
+  ]);
+  if (error) throw error;
+  if (roundError) throw roundError;
+  return { submissions: (submissions ?? []) as UnmatchedSubmission[], total: count ?? submissions?.length ?? 0, waitingIds: (rounds ?? []).map((round) => round.candidate_id as string) };
+}
+
 const templateSchema = z.object({
   key: z.enum(["rejected", "assessment", "tq_invite", "final_invite", "offer"]),
   fitRole: z.enum(["any", "full_stack", "backend_ai", "wildcard", "other"]),
@@ -369,9 +413,17 @@ export async function prepareEmail(
   const templates = await listTemplates(supabase, input.workspaceId);
   const fit = (input.fit ?? candidate.fit_role ?? null) as FitRole | null;
   const template = pickTemplate(templates, input.key, fit);
-  const person = { ...candidate, fit_role: fit };
+  // The Assessment email says where to submit and which code to give.
+  const submitLink = input.key === "assessment" ? publicLink("/submit") : null;
+  const person = { ...candidate, fit_role: fit, submit_link: submitLink };
   const subject = template ? fillTemplate(template.subject, person) : "";
-  const text = template ? fillTemplate(template.body, person) : "";
+  let text = template ? fillTemplate(template.body, person) : "";
+  // A template written before the form existed mustn't send them without a way to submit.
+  if (submitLink) {
+    const code = `BL-${candidate.reference_code}`;
+    const missing = [text.includes(submitLink) ? null : `Submit your work here: ${submitLink}`, text.includes(code) ? null : `Your code for the form: ${code}`].filter(Boolean);
+    if (missing.length) text = `${text.trimEnd()}\n\n${missing.join("\n")}`.trimStart();
+  }
   const cc = template?.cc ?? [];
   const bcc = template?.bcc ?? [];
   try {

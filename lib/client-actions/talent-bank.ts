@@ -20,6 +20,9 @@ import {
   removeRoundAction as server_removeRoundAction,
   markAssessmentAction as server_markAssessmentAction,
   setAssessmentBriefAction as server_setAssessmentBriefAction,
+  attachSubmissionAction as server_attachSubmissionAction,
+  removeSubmissionAction as server_removeSubmissionAction,
+  confirmSubmissionAction as server_confirmSubmissionAction,
   saveTemplateAction as server_saveTemplateAction,
   disconnectGmailAction as server_disconnectGmailAction,
   finishEmailTaskAction as server_finishEmailTaskAction,
@@ -89,6 +92,15 @@ export function removeRoundAction(...args: Parameters<typeof server_removeRoundA
 }
 export function markAssessmentAction(...args: Parameters<typeof server_markAssessmentAction>) {
   return safeAction(server_markAssessmentAction, "talent-bank/markAssessmentAction")(...args);
+}
+export function attachSubmissionAction(...args: Parameters<typeof server_attachSubmissionAction>) {
+  return safeAction(server_attachSubmissionAction, "talent-bank/attachSubmissionAction")(...args);
+}
+export function confirmSubmissionAction(...args: Parameters<typeof server_confirmSubmissionAction>) {
+  return safeAction(server_confirmSubmissionAction, "talent-bank/confirmSubmissionAction")(...args);
+}
+export function removeSubmissionAction(...args: Parameters<typeof server_removeSubmissionAction>) {
+  return safeAction(server_removeSubmissionAction, "talent-bank/removeSubmissionAction")(...args);
 }
 export function setAssessmentBriefAction(...args: Parameters<typeof server_setAssessmentBriefAction>) {
   return safeAction(server_setAssessmentBriefAction, "talent-bank/setAssessmentBriefAction")(...args);

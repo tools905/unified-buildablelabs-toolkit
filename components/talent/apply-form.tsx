@@ -169,7 +169,7 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
       }).then((response) => response.json());
       if (!result.ok) throw new Error(result.message);
       say("Transmitted");
-      setReference(result.reference);
+      setReference(result.reference ?? "");
       setUpdated(Boolean(result.updated));
       // Let the dots finish lighting up, then show the thank-you screen.
       await new Promise<void>((resolve) => {
@@ -238,10 +238,12 @@ export function ApplyForm({ token, look = "popup", previewOrigin = false }: { to
               ? "You were already with us, so we've added this to your existing application instead of starting a new one. If we've emailed you, just reply to that email."
               : "A person on our team reads every application. If there's a fit now, we'll reach out. If not yet, strong profiles stay with us for the roles that come next."}
           </p>
-          <div className="mx-auto mt-8 inline-flex items-center gap-3 border border-[#275bff]/40 bg-[#0b3fde]/10 px-5 py-3">
-            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#7a8296]">Your reference</span>
-            <span className="font-mono text-lg tracking-widest text-[#c9d2ff]">{reference}</span>
-          </div>
+          {reference ? (
+            <div className="mx-auto mt-8 inline-flex items-center gap-3 border border-[#275bff]/40 bg-[#0b3fde]/10 px-5 py-3">
+              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#7a8296]">Your reference</span>
+              <span className="font-mono text-lg tracking-widest text-[#c9d2ff]">{reference}</span>
+            </div>
+          ) : null}
         </div>
       </main>
     );

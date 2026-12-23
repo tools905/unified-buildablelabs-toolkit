@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import * as talent from "@/lib/services/talent-service";
@@ -9,6 +10,8 @@ import { requireEnabledTool } from "@/modules/core/tools/registry";
 import * as sheets from "@/lib/services/talent-sheet-service";
 import * as journey from "@/lib/services/talent-journey-service";
 import { disconnectGmail } from "@/lib/services/talent-gmail-service";
+import { attachSubmission, confirmSubmission, removeUnmatchedSubmission } from "@/lib/services/assessment-submission-service";
+import { requestAssessmentScore } from "@/lib/services/claude-review-trigger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TemplateKey, TemplateRole, Verdict } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
@@ -152,6 +155,26 @@ export async function removeRoundAction(roundId: string) {
 
 export async function markAssessmentAction(roundId: string, step: "sent" | "received", on: boolean) {
   return run(({ supabase }) => journey.markAssessment(supabase, roundId, step, on));
+}
+
+// A submission the form couldn't match to anyone: say whose it is, or remove it. The table takes no writes
+// from signed-in users, so the server does it, limited to their workspace after the admin check.
+export async function attachSubmissionAction(submissionId: string, candidateId: string) {
+  return run(async ({ workspace }) => {
+    await attachSubmission(createAdminClient(), { workspaceId: workspace.id, submissionId, candidateId });
+    after(() => requestAssessmentScore(candidateId));
+  });
+}
+
+export async function confirmSubmissionAction(submissionId: string) {
+  return run(async ({ workspace }) => {
+    const candidateId = await confirmSubmission(createAdminClient(), { workspaceId: workspace.id, submissionId });
+    after(() => requestAssessmentScore(candidateId));
+  });
+}
+
+export async function removeSubmissionAction(submissionId: string) {
+  return run(({ workspace }) => removeUnmatchedSubmission(createAdminClient(), { workspaceId: workspace.id, submissionId }));
 }
 
 export async function setAssessmentBriefAction(roundId: string, brief: AssessmentBrief | null) {
