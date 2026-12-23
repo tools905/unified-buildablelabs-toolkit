@@ -75,12 +75,63 @@ candidates In process with a current Assessment round (Ravi: full stack, brief s
 - Email-reply scoring path (`tests/mcp-talent-tools.test.ts`), the apply form and instant profile review.
 - The Assessment email draft still fills the other placeholders.
 
-## Device / external checks for the user
-- [ ] Cloud environment: download one Drive, one YouTube and one Loom video and transcribe (**do this first**).
-- [ ] Create the API-triggered task; submit once; confirm the score card appears.
-- [ ] Gmail draft of the Assessment email contains the link and the code.
+## Production rollout (2026-12-23)
 
-## Result summary
+**Shipped:** PR #37 (form), #38 (email reply only outranks an uncoded send if it contains work; assignment
+required), #39 (connector tokens can't act as a web session), #40 (video scoring fixes). Migration 082 is
+applied to production and the four Assessment templates carry `{submit_link}` and `{reference}`.
+
+**Claude setup:**
+- Plugin `bl-hiring` 1.1.1.
+- Cloud environment `bl-assessment` (Limited network, 18 domains).
+- Task `bl-assessment-score-now`: hourly and API trigger, only the Content Board connector. Fire URL and token
+  are in Vercel production.
+- Task `bl-hiring-sweep`: no longer scores assessments.
+
+| Check on production or in the cloud | Observed | Pass/Fail |
+|---|---|---|
+| `/teams/submit` and `/teams/login` | 200 | Pass |
+| Assignment left empty on the live form | "Pick the assignment you built.", no request sent; the API answers 400 | Pass |
+| One `TEST-` submission, then deleted | Saved; table back to 0 rows | Pass |
+| Signed-in session opens Talent Bank (after #39) | Opens as admin | Pass |
+| YouTube video in `bl-assessment` | First try: 403 and a faster-whisper error. After the fixes: ok, 4 frames, 3-line transcript with one wrong word | Pass |
+| `bl-assessment` reaches Talent Bank and lists the 4 skills | Read-only run worked; queue empty | Pass |
+
+**Not verified at rollout:** the instant API trigger, a real scoring run, a Loom or Drive video download, a fresh
+password login after #39, the Gmail draft. The first two were run later the same day (below).
+
+## End-to-end run on production (2026-12-23, 07:43 to 07:50 UTC)
+
+A `TEST` applicant, using a public repo, YouTube video and `PROMPTS.md` as sample work. Both forms were sent with
+**API calls to the endpoints the forms use, not by filling them in a browser**, so the form screens, their
+in-browser checks and the upload control were not exercised. The admin steps were done by a person.
+
+| Step | Observed | Pass/Fail |
+|---|---|---|
+| Delete the old test record, apply again with the same details and resume | New record. A first send without `consent` was refused with 400 | Pass |
+| Instant profile review | Run started about 2 s after the send; review saved about 20 s after: maybe, Full-Stack. An earlier run on the same resume suggested Backend + AI | Pass |
+| Portfolio and LinkedIn in the review run | Blocked by the cloud environment's network; review was resume only | Fail (known) |
+| Admin moves them to In process | Assessment round current, no brief set on it | Pass |
+| Send the submission with their code | 200; matched, `confirmed=true`, brief `fs-live-dispatch`, round marked received by `form` | Pass |
+| Instant scoring trigger (first time it has fired) | Run `bl-assessment-score-now` started about 2 s after the send | Pass |
+| Scoring, YouTube video in the cloud | 04:22 video downloaded with frames and transcript; 83/100, pass mark 70, saved about 2 min 20 s after the send | Pass |
+| Human decides | Score saved as a suggestion; round unchanged; the run did not draft or send an email | Pass |
+
+**Still not verified:** both forms filled in a real browser for this flow, the score card on screen, a Loom or Drive
+video, a fresh password login after #39, the Gmail draft.
+
+**Found:** `bl-profile-review-now` has connectors besides Content Board (Sheets, Calendar, Granola and others),
+against `docs/claude/bl-profile-review-now.md`. It reads resumes from strangers, so remove them.
+
+## Still to do
+- [ ] Connect Gmail to Talent Bank. None is connected, so no drafts, send detection or email replies.
+- [ ] Send the Assessment email to the 19 people at that step with no send recorded (the template has the link).
+- [ ] After the first real submission: check the score card on screen (the task running straight away is confirmed).
+- [ ] Keep only Content Board on `bl-profile-review-now`.
+- [ ] Delete the `TEST` candidate after the demo.
+- [ ] Check the first Loom or Drive video. If transcripts are poor, try a larger Whisper model or Groq.
+
+## Result summary (before deployment)
 2026-12-23, local dev server + local Supabase (all migrations applied cleanly, 082 re-runs cleanly,
 `mcp_unprotected_tables()` empty, RLS on). 771 tests pass, production build passes. `lint` (2 errors,
 `newsletter-editor.tsx`) and `tsc` (1, `scoring-service.test.ts`) fail as they did before this change.
