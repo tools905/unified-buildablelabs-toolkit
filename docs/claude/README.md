@@ -17,7 +17,7 @@ Gmail (people): open the draft, edit if needed, Send
 |---|---|---|
 | New application arrives | — | Reads resume, answers, GitHub, portfolio; saves yes/maybe/no + suggested role fit |
 | Worth an assessment? | **You**: role fit (one click to accept Claude's), brief, then **Move to In process** | Drafts the Assessment email for that role |
-| Candidate submits through the form (or replies by email) | — | Scores it /100 against the brief (pass mark 70), with evidence and interview questions. Form: straight away; email: next sweep |
+| Candidate submits through the form (or replies by email) | — | Scores it /100 against the brief (pass mark 70), with evidence and interview questions. Form: straight away; email: next hourly run |
 | Passed? | **You**: **Select** or **Reject** | Drafts the Technical & Quality invite, or the rejection |
 | Later rounds, offer | **You** | Drafts the email each decision asks for |
 
@@ -81,7 +81,7 @@ To turn it on, in this order:
 
 ## Who owns what
 - **Plugin (skills)**: organization-wide, so any admin's Claude has the same rubric and briefs.
-- **Scheduled tasks** `bl-hiring-sweep` (hourly) and `bl-profile-review-now` (API trigger): personal to
+- **Scheduled tasks** `bl-hiring-sweep` (hourly), `bl-assessment-score-now` (hourly and API trigger) and `bl-profile-review-now` (API trigger): personal to
   vatsal@'s Claude account; they can't be shared. If vatsal@ leaves or loses access, recreate both under
   another Talent Bank admin from these docs, add a new API trigger, and replace `CLAUDE_REVIEW_FIRE_URL` /
   `CLAUDE_REVIEW_FIRE_TOKEN` in Vercel. The connector acts as whoever owns the task, so that person must
@@ -98,7 +98,7 @@ To turn it on, in this order:
 
 ## Known limits
 
-- Claude can't be woken by an email arriving. The sweep polls hourly; new applications and form submissions trigger a run straight away (bl-profile-review-now, bl-assessment-score-now).
+- Claude can't be woken by an email arriving. The scheduled tasks poll hourly; new applications and form submissions trigger a run straight away (bl-profile-review-now, bl-assessment-score-now).
 - A video that can't be downloaded from the cloud machine doesn't block the score; the review says it wasn't watched.
 - LinkedIn usually refuses automated reads, so it often shows under "Couldn't check". GitHub, the resume and
   the answers carry the review.

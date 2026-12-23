@@ -148,13 +148,16 @@ def fetch_video(url, out):
         raise Stop("unsupported", "Not a link to one video.")
     if not shutil.which("yt-dlp"):
         raise Stop("blocked", "yt-dlp isn't installed here.")
-    done = run(
-        ["yt-dlp", "--ignore-config", "--no-cache-dir", "--no-playlist", "--playlist-items", "1", "--no-progress", "--max-filesize", str(MAX_VIDEO_BYTES),
+    command = (
+        ["yt-dlp", "--ignore-config", "--no-cache-dir", "--js-runtimes", "node", "--no-playlist", "--playlist-items", "1", "--no-progress", "--max-filesize", str(MAX_VIDEO_BYTES),
          "--use-extractors", "youtube,loom", "--match-filters", "!is_live",
-         "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4", "-o", os.path.join(out, "video.%(ext)s"), "--", url],
-        timeout=DEADLINE_SECONDS,
-        preexec_fn=limit_file_size,
+         "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4", "-o", os.path.join(out, "video.%(ext)s"), "--", url]
     )
+    # YouTube refuses cloud machines now and then; a second attempt usually gets through.
+    for _ in range(2):
+        done = run(command, timeout=DEADLINE_SECONDS, preexec_fn=limit_file_size)
+        if done.returncode == 0 or "403" not in done.stderr:
+            break
     files = [name for name in os.listdir(out) if re.fullmatch(r"video\.(mp4|mkv|webm|mov)", name)]
     if done.returncode == 0 and files:
         return os.path.join(out, files[0])
