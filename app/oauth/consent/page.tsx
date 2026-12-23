@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/auth/require-user";
 import {
   CONNECTOR_CAN,
   CONNECTOR_CANNOT,
@@ -34,7 +34,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     return <Message title="Nothing to approve">Open this page from the app that wants to connect, not directly.</Message>;
   }
 
-  const supabase = await createClient();
+  const { supabase } = await requireUser(`/oauth/consent?authorization_id=${encodeURIComponent(authorizationId)}`);
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
   if (error || !data) {
     return (

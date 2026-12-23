@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getUserSession } from "@/lib/auth/require-user";
 
 export type DisconnectState = { error: string | null };
 
@@ -10,10 +10,7 @@ export type DisconnectState = { error: string | null };
 export async function disconnectAppAction(clientId: string): Promise<DisconnectState> {
   if (!clientId) return { error: "Could not tell which app to disconnect." };
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getUserSession();
   if (!user) return { error: "You are signed out. Sign in again, then try again." };
 
   const { error } = await supabase.auth.oauth.revokeGrant({ clientId });
