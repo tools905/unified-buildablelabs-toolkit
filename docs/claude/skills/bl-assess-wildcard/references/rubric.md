@@ -24,7 +24,21 @@ the total with the pass mark (**70**; 85+ is a strong pass). Never send or state
 Score strictly against these anchors; do not drift to the middle of the range. Justify every score with
 specific file and code references (put them in `evidence`, with the file path as the source).
 
-## Prompts (the prompts the candidate sent, from their reply or its attachments)
+## Demo video (the frames and transcript from `review_media.py`)
+
+The video is evidence for the five scores, not a sixth score. Production quality, accent, fluency and looks
+don't count; what the software does on screen does.
+
+- **feature_completeness**: which of the brief's features are actually shown working, with real input and a
+  visible result? A feature only described, shown as a static screen, or cut away before the result is not shown.
+- **integration**: does an action on one screen show up where it should (live update, database, second user)?
+- **problem_solving**: do they explain a real trade-off, limit or failure, or only tour the screens?
+- **Mismatch** between the video and the repository (a feature shown that the code can't do, another app,
+  hard-coded or pre-seeded results presented as live) is a red flag.
+- Cite moments as evidence with source `video 02:15`. Put features you expected and didn't see in `unverified`.
+  Frames are samples: something missing from the frames alone isn't proof it wasn't shown.
+
+## Prompts (the prompts the candidate sent: their prompts link, or their reply and its attachments)
 
 - **prompt_quality (0-20)**, judged on Anthropic's prompt-engineering guidance, each point roughly equal:
   1. Clarity and directness: explicit, specific asks, not "make it better".

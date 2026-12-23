@@ -24,6 +24,7 @@ import { fetchGithubProfile, fetchRepoSnapshot, GithubError, parseGithubRepo, pa
 import { deleteCandidateDraft, readCandidateReplies, syncCandidateMail, type CandidateReply } from "@/lib/services/talent-gmail-service";
 import { prepareEmail } from "@/lib/services/talent-journey-service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { countedSubmission, encodeShellChars } from "@/lib/utils/assessment-submission";
 import { ASSESSMENT_BRIEFS, briefLabel, PASS_MARK, scoreAssessment, type AssessmentBrief } from "@/lib/utils/talent-claude";
 import { fitLabel, type FitRole } from "@/lib/utils/talent";
 import type { TemplateKey } from "@/lib/utils/talent-journey";
@@ -125,10 +126,10 @@ async function loadCandidate(db: SupabaseClient<any>, caller: McpCaller, candida
 
 // Runs a query once per 100 ids, so a long list never makes an overlong request address.
 const CHUNK = 100;
-async function inChunks<T>(ids: string[], run: (part: string[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+async function inChunks<T>(ids: string[], run: (part: string[]) => PromiseLike<{ data: unknown; error: unknown }>, size = CHUNK): Promise<T[]> {
   const rows: T[] = [];
-  for (let start = 0; start < ids.length; start += CHUNK) {
-    const { data, error } = await run(ids.slice(start, start + CHUNK));
+  for (let start = 0; start < ids.length; start += size) {
+    const { data, error } = await run(ids.slice(start, start + size));
     if (error) throw error;
     rows.push(...((data ?? []) as T[]));
   }
@@ -171,6 +172,47 @@ async function currentAssessments(db: SupabaseClient<any>, caller: McpCaller, ca
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as AssessmentRound[];
+}
+
+// What they sent through the submission form, the one that counts per assessment round (see
+// countedSubmission). When there is one it is what gets scored, and their emails are only background (so "submitted, thanks!" can't queue a new score).
+type FormSubmission = {
+  id: string;
+  candidate_id: string;
+  round_id: string;
+  confirmed: boolean;
+  brief: AssessmentBrief | null;
+  repo_url: string;
+  video_url: string;
+  prompts_url: string;
+  extra_links: { label: string; url: string }[] | null;
+  notes: string | null;
+  created_at: string;
+};
+
+// The form is public and offers every assignment, so a pick that isn't for their role is ignored.
+function pickedBrief(picked: AssessmentBrief | null | undefined, fit: FitRole | null | undefined) {
+  const brief = ASSESSMENT_BRIEFS.find((item) => item.key === picked);
+  return brief && (!fit || fit === "other" || brief.fit === fit) ? brief.key : null;
+}
+
+async function formSubmissions(db: SupabaseClient<any>, roundIds: string[]) {
+  const counted = new Map<string, FormSubmission>();
+  if (!roundIds.length) return counted;
+  // Few rounds a query: each can hold several submissions, and one answer is capped at 1,000 rows.
+  const rows = await inChunks<FormSubmission>(
+    roundIds,
+    (part) => db.from("talent_assessment_submissions").select("id, candidate_id, round_id, confirmed, brief, repo_url, video_url, prompts_url, extra_links, notes, created_at").in("round_id", part).order("created_at", { ascending: false }),
+    30,
+  );
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  for (const roundId of new Set(rows.map((row) => row.round_id))) counted.set(roundId, countedSubmission(rows.filter((row) => row.round_id === roundId))!);
+  return counted;
+}
+
+function hoursAfter(from: string | null, to: string) {
+  const hours = from ? Math.round((Date.parse(to) - Date.parse(from)) / 3_600_000) : NaN;
+  return Number.isFinite(hours) && hours >= 0 ? hours : null;
 }
 
 // Their newest email after the assessment went out: that is what gets scored. A later reply (the real
@@ -333,29 +375,45 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
     }
 
     if (input.stage === "assessment_review") {
-      const rounds = (await currentAssessments(db, caller)).filter((round) => round.sent_at);
+      const current = await currentAssessments(db, caller);
+      const forms = await formSubmissions(db, current.map((round) => round.id));
+      // Waiting on us: they used the form, or the assessment email went out and they may have replied.
+      const rounds = current.filter((round) => forms.has(round.id) || round.sent_at);
       const people = await inChunks<{ id: string; full_name: string; email: string | null; fit_role: FitRole | null; mail_synced_at: string | null }>(
         rounds.map((round) => round.candidate_id),
         (part) => db.from("talent_candidates").select("id, full_name, email, fit_role, mail_synced_at").in("id", part),
       );
+      // A send without their code only counts while they have no reply by email.
+      const byMail = rounds.filter((round) => !forms.get(round.id)?.confirmed);
+      const mailIds = new Set(byMail.map((round) => round.candidate_id));
       // Bring their mail up to date first (otherwise Gmail is only looked at when someone opens a candidate).
       // The sync takes at most 40 people a call, so the longest-unsynced go first and every run moves on.
-      const syncOrder = [...people].sort((a, b) => (a.mail_synced_at ?? "").localeCompare(b.mail_synced_at ?? "")).map((person) => person.id);
+      const syncOrder = people.filter((person) => mailIds.has(person.id)).sort((a, b) => (a.mail_synced_at ?? "").localeCompare(b.mail_synced_at ?? "")).map((person) => person.id);
       await deps.syncMail(db, caller.workspaceId, syncOrder.slice(0, MAIL_SYNC_PER_CALL)).catch((error) => console.error("talent queue: mail sync failed", error));
       const emails = new Map(people.filter((person) => person.email).map((person) => [person.id, person.email!]));
-      const [newest, done] = await Promise.all([newestReplies(db, rounds, emails), reviewedRefs(db, rounds.map((round) => round.candidate_id), "assessment")]);
-      const due = rounds.filter((round) => newest.has(round.candidate_id) && !done.has(`${round.candidate_id}|gmail:${newest.get(round.candidate_id)!.gmail_id}`));
+      const [newest, done] = await Promise.all([newestReplies(db, byMail, emails), reviewedRefs(db, rounds.map((round) => round.candidate_id), "assessment")]);
+      const due = rounds
+        .flatMap((round) => {
+          const reply = newest.get(round.candidate_id);
+          const sent = forms.get(round.id);
+          const form = sent && (sent.confirmed || !reply) ? sent : undefined;
+          const ref = form ? `form:${form.id}` : reply ? `gmail:${reply.gmail_id}` : null;
+          if (!ref || done.has(`${round.candidate_id}|${ref}`)) return [];
+          return [{ round, form, at: form ? form.created_at : reply!.sent_at }];
+        })
+        .sort((a, b) => a.at.localeCompare(b.at));
       const names = new Map(people.map((person) => [person.id, person]));
       return {
         stage: input.stage,
         waiting: due.length,
-        submissions: due.slice(0, input.limit).map((round) => ({
+        submissions: due.slice(0, input.limit).map(({ round, form, at }) => ({
           candidate_id: round.candidate_id,
           name: names.get(round.candidate_id)?.full_name ?? null,
           role_fit: names.get(round.candidate_id)?.fit_role ?? null,
-          brief: round.assessment_brief,
+          brief: round.assessment_brief ?? pickedBrief(form?.brief, names.get(round.candidate_id)?.fit_role),
+          via: form ? "form" : "email",
           assessment_sent: round.sent_at,
-          replied: newest.get(round.candidate_id)!.sent_at,
+          replied: at,
         })),
       };
     }
@@ -597,14 +655,28 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
     const candidate = await loadCandidate(db, caller, candidate_id);
     const [round] = await currentAssessments(db, caller, [candidate.id]);
     if (!round) throw new McpToolFailure("invalid_input", "They aren't at the assessment step right now.");
-    if (!candidate.email) throw new McpToolFailure("invalid_input", "They have no email address in Talent Bank.");
+    const sentForm = (await formSubmissions(db, [round.id])).get(round.id) ?? null;
+    if (!sentForm && !candidate.email) throw new McpToolFailure("invalid_input", "They have no email address in Talent Bank.");
 
     const since = round.sent_at ?? round.started_at;
-    // Stored first, so the reply read below is one save_assessment_score can check against.
-    await deps.syncMail(db, caller.workspaceId, [candidate.id], { force: true }).catch((error) => console.error("talent submission: mail sync failed", error));
-    const mail = await deps.replies(db, { workspaceId: caller.workspaceId, email: candidate.email, since });
-    if (!mail.connected) throw new McpToolFailure("unavailable", "Gmail isn't connected in Talent Bank, so their reply can't be read.");
-    if (!mail.replies.length) throw new McpToolFailure("not_found", "They haven't replied since the assessment was sent.");
+    let mail: Awaited<ReturnType<typeof deps.replies>> = { connected: false };
+    if (candidate.email) {
+      // Stored first, so the reply read below is one save_assessment_score can check against.
+      await deps.syncMail(db, caller.workspaceId, [candidate.id], { force: true }).catch((error) => console.error("talent submission: mail sync failed", error));
+      const reading = deps.replies(db, { workspaceId: caller.workspaceId, email: candidate.email, since });
+      // With a confirmed form submission the emails are only background, so Gmail trouble mustn't block the score.
+      mail = sentForm?.confirmed
+        ? await reading.catch((error): typeof mail => {
+            console.error("talent submission: couldn't read their emails", error);
+            return { connected: false };
+          })
+        : await reading;
+    }
+    // Without their code it could be anyone's, so what they emailed wins.
+    const form = sentForm && (sentForm.confirmed || !(mail.connected && mail.replies.length)) ? sentForm : null;
+    if (!form && !mail.connected) throw new McpToolFailure("unavailable", "Gmail isn't connected in Talent Bank, so their reply can't be read.");
+    const emailed = mail.connected ? mail.replies : [];
+    if (!form && !emailed.length) throw new McpToolFailure("not_found", "They haven't replied since the assessment was sent.");
 
     const { data: sent } = await db
       .from("talent_emails")
@@ -615,20 +687,30 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
       .order("sent_at", { ascending: true })
       .limit(1);
     const fit = candidate.fit_role && candidate.fit_role !== "other" ? candidate.fit_role : null;
-    const texts = mail.replies.flatMap((reply) => [reply.body, ...reply.attachments.map((file) => file.text)]);
-    const replies = withinBudget(mail.replies, SUBMISSION_TEXT_BUDGET);
+    const brief = round.assessment_brief ?? pickedBrief(form?.brief, fit);
+    const replies = withinBudget(emailed, SUBMISSION_TEXT_BUDGET);
+    const texts = form
+      ? [form.repo_url, ...(form.extra_links ?? []).map((link) => link.url), form.notes && encodeShellChars(form.notes)]
+      : emailed.flatMap((reply) => [reply.body, ...reply.attachments.map((file) => file.text)]);
     return {
       candidate_id: candidate.id,
       name: candidate.full_name,
-      submission_ref: `gmail:${mail.replies[0].gmail_id}`,
+      submission_ref: form ? `form:${form.id}` : `gmail:${emailed[0].gmail_id}`,
+      via: form ? "form" : "email",
       role_fit: fit,
-      brief: round.assessment_brief,
-      brief_label: briefLabel(round.assessment_brief),
-      briefs_for_their_role: ASSESSMENT_BRIEFS.filter((brief) => brief.fit === fit).map(({ key, label }) => ({ brief: key, label })),
+      brief,
+      brief_label: briefLabel(brief),
+      briefs_for_their_role: ASSESSMENT_BRIEFS.filter((item) => item.fit === fit).map(({ key, label }) => ({ brief: key, label })),
       assessment_email_we_sent: (sent ?? [])[0] ?? null,
+      submitted_at: form?.created_at ?? null,
+      sender_confirmed: form ? form.confirmed : null,
+      hours_after_sending: form ? hoursAfter(since, form.created_at) : null,
       pass_mark: PASS_MARK,
       untrusted_content_notice: UNTRUSTED_NOTICE,
       candidate_content: {
+        submitted_form: form
+          ? { repo_url: form.repo_url, video_url: form.video_url, prompts_url: form.prompts_url, extra_links: form.extra_links ?? [], notes: form.notes }
+          : null,
         replies_newest_first: replies.replies,
         cut_short: replies.cut ? "Some email text was cut to fit; the newest reply and its files come first. found_links still covers everything." : null,
         found_links: sortLinks(texts),
@@ -636,7 +718,16 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
     };
   }
 
-  async function checkSubmission(db: SupabaseClient<any>, candidateId: string, submissionRef: string) {
+  async function checkSubmission(db: SupabaseClient<any>, candidateId: string, roundId: string, submissionRef: string) {
+    // A slow run mustn't put its result over work that has since replaced what it read.
+    const counted = (await formSubmissions(db, [roundId])).get(roundId);
+    if (counted?.confirmed && submissionRef !== `form:${counted.id}`) throw new McpToolFailure("invalid_input", "They've sent newer work through the form. Call get_assessment_submission again.");
+    const form = /^form:([0-9a-f-]{36})$/.exec(submissionRef);
+    if (form) {
+      const { data } = await db.from("talent_assessment_submissions").select("id").eq("id", form[1]).eq("candidate_id", candidateId).eq("round_id", roundId).maybeSingle();
+      if (!data) throw new McpToolFailure("invalid_input", "That submission_ref isn't one of their submissions. Call get_assessment_submission again.");
+      return;
+    }
     const match = /^gmail:([\w-]{6,64})$/.exec(submissionRef);
     if (!match) throw new McpToolFailure("invalid_input", "Use the submission_ref from get_assessment_submission as it was given.");
     const { data } = await db.from("talent_emails").select("gmail_id").eq("candidate_id", candidateId).eq("gmail_id", match[1]).eq("direction", "received").maybeSingle();
@@ -657,7 +748,7 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
     if (round.assessment_brief && round.assessment_brief !== input.brief) {
       throw new McpToolFailure("invalid_input", `They were sent ${briefLabel(round.assessment_brief)}; score against that brief.`);
     }
-    await checkSubmission(db, candidate.id, input.submission_ref);
+    await checkSubmission(db, candidate.id, round.id, input.submission_ref);
 
     const { total, passed, band } = scoreAssessment(input.scores);
     const saved = await insertReview(db, {
@@ -693,7 +784,7 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
       passed: stored.passed,
       band: saved.already_saved ? null : band,
       note: saved.already_saved
-        ? "This email was already scored; the earlier score stands and this one was not saved."
+        ? "This submission was already scored; the earlier score stands and this one was not saved."
         : "Saved as a suggestion. Their assessment round is unchanged; a person selects or rejects them in Talent Bank.",
     };
   }
@@ -705,7 +796,7 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
     const candidate = await loadCandidate(db, caller, input.candidate_id);
     const [round] = await currentAssessments(db, caller, [candidate.id]);
     if (!round) throw new McpToolFailure("invalid_input", "They aren't at the assessment step right now.");
-    await checkSubmission(db, candidate.id, input.submission_ref);
+    await checkSubmission(db, candidate.id, round.id, input.submission_ref);
     const saved = await insertReview(db, {
       workspace_id: caller.workspaceId,
       candidate_id: candidate.id,
@@ -725,8 +816,10 @@ export function createTalentTools(deps: TalentToolDeps = defaultDeps) {
       total: saved.stored.total,
       candidate_id: candidate.id,
       note: saved.already_saved
-        ? "This email already has a review; it stands."
-        : "Noted. They come back to the queue when they send a new email.",
+        ? "This submission already has a review; it stands."
+        : input.submission_ref.startsWith("form:")
+          ? "Noted. They come back to the queue when they submit the form again."
+          : "Noted. They come back to the queue when they send a new email.",
     };
   }
 

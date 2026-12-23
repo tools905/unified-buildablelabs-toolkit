@@ -1,6 +1,7 @@
 # Scheduled task: bl-hiring-sweep
 
-Paste the prompt below into a new scheduled task in Claude (owner: vatsal@, runs in the cloud, hourly). It needs the **BuildableLabs Team Connect** connector connected and the four skills uploaded
+Paste the prompt below into a new scheduled task in Claude (owner: vatsal@, runs in the cloud, hourly, in the `bl-assessment` environment from
+[bl-assessment-score-now.md](bl-assessment-score-now.md) so it can watch demo videos). It needs the **BuildableLabs Team Connect** connector connected and the four skills uploaded
 (see [README.md](README.md)).
 
 ---
@@ -18,7 +19,7 @@ Do these in order, and keep each part within its limit so one run stays short:
 2. New applicants (up to 5). list_talent_queue with stage profile_review. For each candidate, follow the
    bl-profile-review skill and finish with save_profile_review.
 
-3. Assessment replies (up to 3). list_talent_queue with stage assessment_review. For each candidate, use
+3. Assessment work (up to 3). list_talent_queue with stage assessment_review. For each candidate, use
    the skill for their role fit: full_stack -> bl-assess-fullstack, backend_ai -> bl-assess-backend-ai,
    wildcard -> bl-assess-wildcard. No role fit set: pick the skill from the brief or the project they built;
    if you can't tell, call save_assessment_needs_info saying the role fit isn't set.

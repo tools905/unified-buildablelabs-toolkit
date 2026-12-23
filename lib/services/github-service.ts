@@ -63,6 +63,19 @@ async function github<T>(path: string, fetcher: Fetcher, accept = "application/v
   return (accept.includes("raw") ? await response.text() : await response.json()) as T;
 }
 
+// For the submission form: whether the reviewer will be able to open this repository. null when GitHub
+// can't say right now (slow, or its request limit is used up), so a candidate isn't blocked by that.
+export async function isPublicRepo(input: string, fetcher: Fetcher = fetch): Promise<boolean | null> {
+  try {
+    const { owner, repo } = parseGithubRepo(input);
+    const found = await github<{ private?: boolean }>(`/repos/${owner}/${repo}`, fetcher);
+    return !found.private;
+  } catch (error) {
+    if (!(error instanceof GithubError)) throw error;
+    return error.kind === "not_found" || error.kind === "invalid" ? false : null;
+  }
+}
+
 // ---- A person's profile ----
 
 type GhUser = { login: string; name: string | null; bio: string | null; company: string | null; blog: string | null; location: string | null; public_repos: number; followers: number; created_at: string; html_url: string };

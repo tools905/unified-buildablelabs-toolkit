@@ -167,7 +167,7 @@ const evidence = z
   .array(
     z.object({
       point: z.string().trim().min(3).max(TALENT_LIMITS.listItemMax).describe("What you found, in one sentence."),
-      source: z.string().trim().min(2).max(300).describe("Where: resume, a repo link, the application answers, an email."),
+      source: z.string().trim().min(2).max(300).describe("Where: resume, a repo link, the application answers, an email, a moment in their demo video."),
     }),
   )
   .max(TALENT_LIMITS.listMax);
@@ -176,7 +176,7 @@ const dimension = z.number().int().min(0).max(20);
 export const listTalentQueueInput = z.object({
   stage: z
     .enum(TALENT_QUEUE_STAGES, { error: `Use one of: ${TALENT_QUEUE_STAGES.join(", ")}.` })
-    .describe("profile_review: new applicants not reviewed yet. email_tasks: emails people asked for that have no draft yet. assessment_review: assessment replies not scored yet. recent_reviews: what you saved lately."),
+    .describe("profile_review: new applicants not reviewed yet. email_tasks: emails people asked for that have no draft yet. assessment_review: assessment work not scored yet. recent_reviews: what you saved lately."),
   limit: z.number().int().min(1).max(TALENT_LIMITS.queueMax).default(TALENT_LIMITS.queueDefault),
 });
 

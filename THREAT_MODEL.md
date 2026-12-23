@@ -25,6 +25,32 @@ fire URL (`CLAUDE_REVIEW_FIRE_URL`, must be `https://api.anthropic.com/.../fire`
 saved; bots and refused applications never fire. The record id isn't returned to the applicant. Abuse cost is
 capped by Anthropic's per-task limit (30/hour) and the form's own limit (40 applications/hour).
 
+## Stage-2 submission form and video review
+- **`/submit` is public: no sign-in, no personal link.** A send is matched to someone at the Assessment step by
+  their BL code, or else their email. So anyone who knows a candidate's email can send work in their name. Such
+  a send is stored as unconfirmed: it never replaces one sent with the code or work they emailed, the
+  candidate card says who sent it, and the score lists it as unverified. With neither of those it is scored
+  and marks the assessment as come back. An admin can confirm it. A shared code counts as theirs.
+- **The code is a credential here**, so the apply form no longer returns an existing candidate's code when
+  someone applies again with their email or phone (it used to).
+- **No one learns who applied.** Matched and unmatched sends get the same reply, and limits and the GitHub
+  check run before anyone is looked up. Unmatched ones are held for an admin to attach or remove.
+- **Abuse limits** (the newsletter's database limiter, keyed by an HMAC, never the raw address): 10 an hour per
+  IP, 10 a day per email-and-code, 60 an hour in all, plus a honeypot and a minimum fill time. The overall cap means
+  someone rotating addresses can block real candidates for an hour; they're told to reply by email instead.
+  The limit on scoring runs is the same cap and Anthropic's per-task limit.
+- **Links are stored with shell characters encoded**, and the scoring task passes them to the script in a
+  file, never in a command (emailed links aren't validated by the server, so the file rule covers those).
+- **The server opens none of the submitted links** except the GitHub API (is the repo public?).
+- **The scoring task downloads untrusted files** (`review_media.py`): fixed host list, https only, size and
+  length caps, redirects checked, single videos only, container checked before ffmpeg, ffmpeg limited to
+  local files, nothing executed.
+- **Residual risk: exfiltration.** A prompts file or video could try to make Claude send candidate data out.
+  Controls: a domain allowlist on the task's environment (not Full), skill rules, and no send or delete tool.
+  Gap: allowed hosts such as `docs.google.com` accept anonymous posts (Google Forms), so the allowlist
+  narrows this but does not close it. The connector can read every candidate, not just the one being scored.
+  The stronger fix, if this is ever needed: download and transcribe in a step without the connector.
+
 ## Trust boundaries
 1. Token → server: `getMcpCaller` verifies the token. Migration 057 blocks tokens from every non-board table
    and from storage, so talent tables are only reachable through the server tools.
@@ -50,8 +76,8 @@ capped by Anthropic's per-task limit (30/hour) and the form's own limit (40 appl
    always go to `https://api.github.com`. Live or portfolio links are fetched by Claude's own web fetch,
    never by our server.
 5. **Gamed scores.** Control: dimensions are 0-20 by schema, and total and pass are server-side. The brief
-   must match the role fit and the brief that was sent. `submission_ref` must be a stored reply from that
-   candidate.
+   must match the role fit and the brief that was sent. `submission_ref` must be a stored reply or form
+   submission from that candidate.
 6. **PII spread.** Control: the skills say not to copy contact details. Reviews live in an admin-only table.
    Gap: the run report text sits in vatsal@'s Claude history (an accepted trade-off).
 

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { MAX_LINKS, normalizeUrl } from "@/lib/utils/talent";
+import { extraLinkProblem, httpsUrl, MAX_EXTRA_LINKS, MAX_NOTES, parseCode, promptsProblem, repoProblem, safeHref, videoProblem } from "@/lib/utils/assessment-submission";
+import { ASSESSMENT_BRIEF_KEYS } from "@/lib/utils/talent-claude";
 import { cleanHeard, heardProblem, type HeardFrom } from "@/lib/utils/talent-heard";
 import { emailProblem, linkedinProblem, linkProblem, longTextProblem, nameProblem, phoneProblem, shortTextProblem } from "@/lib/utils/talent-sanity";
 
@@ -71,3 +73,31 @@ export const applicationSchema = z.object({
   consent: z.literal(true, "Please agree so we can keep your details."),
 });
 export type ApplicationInput = z.input<typeof applicationSchema>;
+
+// The stage-2 submission form (/submit): name, email, repository, demo video and prompts are required.
+const submissionLink = (check: (value: string) => string | null) =>
+  z.preprocess((value) => (typeof value === "string" ? value.trim() : ""), z.string().superRefine(sane(check)).transform((value) => safeHref(httpsUrl(value)!)));
+
+export const assessmentSubmissionSchema = z.object({
+  name: z.preprocess((value) => (typeof value === "string" ? value.trim() : ""), z.string().min(2, "Tell us your name.").max(200)),
+  email: z.preprocess((value) => (typeof value === "string" ? value.trim().toLowerCase() : ""), z.email("Add the email you applied with.").max(200)),
+  code: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() ? value.trim() : null),
+    z.string().max(20).refine((value) => parseCode(value) !== null, "Your code looks like BL-7F3A2C. Leave it empty if you don't have it.").transform((value) => parseCode(value)!).nullable(),
+  ),
+  repoUrl: submissionLink(repoProblem),
+  videoUrl: submissionLink(videoProblem),
+  promptsUrl: submissionLink(promptsProblem),
+  extraLinks: z
+    .array(z.object({ label: z.string().trim().max(80).default(""), url: z.string().trim().max(500).default("") }))
+    .default([])
+    .transform((links) => links.filter((link) => link.label || link.url))
+    .refine((links) => links.length <= MAX_EXTRA_LINKS, `Up to ${MAX_EXTRA_LINKS} extra links.`)
+    .superRefine((links, context) => {
+      const problem = links.map(extraLinkProblem).find(Boolean);
+      if (problem) context.addIssue({ code: "custom", message: problem });
+    })
+    .transform((links) => links.map((link) => ({ label: link.label || "Link", url: safeHref(httpsUrl(link.url)!) }))),
+  notes: z.preprocess((value) => (typeof value === "string" && value.trim() ? value.trim() : null), z.string().max(MAX_NOTES, `Keep the notes under ${MAX_NOTES} characters.`).nullable()),
+  brief: z.preprocess((value) => value || null, z.enum(ASSESSMENT_BRIEF_KEYS, "Pick the assignment you built.").nullable()),
+});
