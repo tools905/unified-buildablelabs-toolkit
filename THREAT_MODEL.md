@@ -98,6 +98,11 @@ capped by Anthropic's per-task limit (30/hour) and the form's own limit (40 appl
 9. No code path sends email → "nothing sends candidate email" (greps `lib/` and `app/` for Gmail send endpoints and the send scope; checked against a planted call).
 10. `talent_claude_reviews` has RLS on, admin-read only, and no insert policy for users → migration 079. ⚠ Verify after applying with `select * from public.mcp_unprotected_tables();` (expect no rows).
 
+11. A connector token is not a web session: put in the session cookie it counts as signed out →
+    `tests/connector-web-session.test.ts`. Found 2026-12-23: `getUserSession` accepted it, so a leaked admin
+    token could run server actions that use the service connection (which skips 057). Fixed in
+    `lib/auth/require-user.ts`.
+
 ## RLS (tables touched here)
 On, admin-only: `talent_candidates`, `talent_files`, `talent_rounds`, `talent_email_tasks`,
 `talent_emails` (read), `talent_gmail` (read, limited columns), `talent_claude_reviews` (read).

@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getUserSession } from "@/lib/auth/require-user";
 import { isRecognisedRedirect } from "@/lib/mcp/consent";
 
 export type ConsentState = { error: string | null };
@@ -15,10 +15,7 @@ export async function decideConsentAction(_previous: ConsentState, formData: For
   const approving = formData.get("decision") === "approve";
   if (!authorizationId) return { error: EXPIRED };
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getUserSession();
   if (!user) return { error: "You are signed out. Sign in to the toolkit again, then connect again." };
 
   const { data: details, error: lookupError } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
