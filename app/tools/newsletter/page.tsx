@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { NewPostButton } from "@/components/newsletter/new-post-button";
 import { EmailLists } from "@/components/newsletter-email/email-lists";
+import { ImportListButton } from "@/components/newsletter-email/import-list-button";
 import { NewsletterPostsList } from "@/components/newsletter/posts-list";
 import type { NewsletterSendStatus } from "@/components/newsletter/types";
 import { Button } from "@/components/ui/button";
@@ -43,8 +44,9 @@ export default async function NewsletterPage() {
         title="Posts"
         actions={
           <>
+            <ImportListButton />
             <Button asChild variant="outline">
-              <Link href="/tools/newsletter/emails">List emails</Link>
+              <Link href="/tools/newsletter/emails">Emails to client lists</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href="/tools/newsletter/sends">Sends</Link>

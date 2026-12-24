@@ -1,12 +1,12 @@
 # Emailing a blog post to a list
 
-1. **Newsletter** page, *Email lists*: add people one at a time or from a sheet (`.csv` or `.xlsx`).
+1. **Newsletter** page, **Import client list** (or the *Client lists* section): add people one at a time or from a sheet (`.csv` or `.xlsx`).
 2. Open a published post and press **Send**. The email is filled in from the post and can be edited.
 3. Choose the list. More people can be added here too.
 4. Not connected yet? The page asks for a **Gmail** account first. Newsletters go out from that address.
 5. Send the test to the person in CC, wait for their OK, then send to the list.
 
-Drafts, progress and history: `/tools/newsletter/emails` ("List emails").
+Drafts, progress and history: `/tools/newsletter/emails` ("Emails to client lists").
 
 This is separate from the envelope icon and *Sends*, which email a post to people who signed up on the website
 (`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 083).

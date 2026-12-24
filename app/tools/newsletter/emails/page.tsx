@@ -32,7 +32,7 @@ export default async function NewsletterEmailsPage() {
   return (
     <>
       <PageHeader
-        title="List emails"
+        title="Emails to client lists"
         actions={
           <Link href="/tools/newsletter" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4" />

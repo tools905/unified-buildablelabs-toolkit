@@ -5,19 +5,20 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { listPeopleAction, removeFromListAction } from "@/app/tools/newsletter/email-actions";
 import { AddPeople } from "@/components/newsletter-email/add-people";
+import { CLIENT_LISTS_ID } from "@/components/newsletter-email/import-list-button";
 import type { NewsletterListStats, PreviewContact } from "@/components/newsletter-email/types";
 import { Button } from "@/components/ui/button";
 
 const people = (value: number) => `${value.toLocaleString("en-US")} ${value === 1 ? "person" : "people"}`;
 
-// The email lists, on the Newsletter page: who is on them, and adding or removing people.
+// The client lists, on the Newsletter page: who is on them, and adding or removing people.
 export function EmailLists({ lists }: { lists: NewsletterListStats[] }) {
   return (
-    <details className="group mb-8 border border-border bg-card">
+    <details id={CLIENT_LISTS_ID} className="group mb-8 border border-border bg-card">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold">Email lists</span>
+        <span className="font-semibold">Client lists</span>
         <span className="flex items-center gap-2 text-muted-foreground">
-          {lists.length ? `${lists.length} ${lists.length === 1 ? "list" : "lists"}` : "Add the people you email"}
+          {lists.length ? `${lists.length} ${lists.length === 1 ? "list" : "lists"}` : "Import a sheet or add people by hand"}
           <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
         </span>
       </summary>
