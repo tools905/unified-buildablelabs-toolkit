@@ -9,6 +9,7 @@ import { CandidatePanel } from "@/components/talent/candidate-panel";
 import { FormLinkDialog } from "@/components/talent/form-link-dialog";
 import { ImportDialog } from "@/components/talent/import-dialog";
 import { UnmatchedSubmissionsDialog } from "@/components/talent/unmatched-submissions-dialog";
+import { SelectStar } from "@/components/talent/select-star";
 import { EmailTemplatesDialog, type GmailStatus } from "@/components/talent/email-templates-dialog";
 import type { EmailTemplate, UnmatchedSubmission } from "@/lib/services/talent-journey-service";
 import { nextStepFor, type NextStep } from "@/lib/utils/talent-journey";
@@ -250,7 +251,7 @@ export function TalentBank({
           <Sparkles className="h-7 w-7 text-quiet" />
           <p className="mt-3 font-medium">{searching || fit ? "Nobody matches that" : view.kind === "selected" ? "Nobody is selected yet" : view.kind === "hired" ? "Nobody hired yet" : view.kind === "emails" ? "No emails waiting" : "Nobody here yet"}</p>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            {view.kind === "selected" ? "Selected means they passed the assessment. Select someone from their journey." : "Add someone, import a college's list, or share the application link."}
+            {view.kind === "selected" ? "Selected means their assessment was liked and they go on to the interviews. Click the star on someone at the Assessment step." : "Add someone, import a college's list, or share the application link."}
           </p>
         </div>
       ) : layout === "list" ? (
@@ -259,13 +260,12 @@ export function TalentBank({
             const resume = c.files.some((file) => file.kind === "resume");
             const extras = c.files.filter((file) => file.kind === "work").length + c.links.length;
             return (
-              <li key={c.id}>
-                <button type="button" onClick={() => setOpenId(c.id)} className="group grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-primary/5 md:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6rem_4.5rem]">
+              <li key={c.id} className="relative">
+                <button type="button" onClick={() => setOpenId(c.id)} className="group grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 pr-12 text-left transition-colors hover:bg-primary/5 md:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6rem_4.5rem]">
                   <Avatar name={c.full_name} />
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate font-medium group-hover:text-primary-hover">{displayName(c.full_name)}</span>
-                      {c.selected ? <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Selected" /> : null}
                       {c.shelf === "hired" ? <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-label="Hired" /> : null}
                       {c.email && c.email_tasks.length ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary-hover" aria-label="Email to send" /> : null}
                     </span>
@@ -295,6 +295,7 @@ export function TalentBank({
                     </span>
                   ) : null}
                 </button>
+                <SelectStar candidate={c} className="absolute right-2 top-1/2 -translate-y-1/2" />
               </li>
             );
           })}
@@ -305,7 +306,7 @@ export function TalentBank({
             const resume = c.files.some((file) => file.kind === "resume");
             const extras = c.files.filter((file) => file.kind === "work").length + c.links.length;
             return (
-              <li key={c.id}>
+              <li key={c.id} className="relative">
                 <button
                   type="button"
                   onClick={() => setOpenId(c.id)}
@@ -314,7 +315,6 @@ export function TalentBank({
                     c.selected ? "border-amber-400/40" : "border-border",
                   )}
                 >
-                  {c.selected ? <Star className="absolute right-3 top-3 h-4 w-4 fill-amber-400 text-amber-400" aria-label="Selected" /> : null}
                   <span className="flex items-center gap-3 pr-6">
                     <Avatar name={c.full_name} />
                     <span className="min-w-0">
@@ -347,6 +347,7 @@ export function TalentBank({
                     </span>
                   </span>
                 </button>
+                <SelectStar candidate={c} className="absolute right-2 top-2" />
               </li>
             );
           })}

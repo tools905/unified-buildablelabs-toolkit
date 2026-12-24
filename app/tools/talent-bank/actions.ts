@@ -200,3 +200,12 @@ export async function prepareEmailAction(candidateId: string, key: TemplateKey, 
     return journey.prepareEmail(supabase, { workspaceId: workspace.id, candidateId, key, fit, account: gmail?.email ?? user.email ?? null });
   });
 }
+
+// The star in the list: mark Selected (passes their assessment) or take it off, each with a note.
+export async function selectCandidateAction(candidateId: string, note: string) {
+  return run(({ supabase, user, workspace }) => journey.selectCandidate(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, note }));
+}
+
+export async function unselectCandidateAction(candidateId: string, to: "in_process" | "rejected", note: string) {
+  return run(({ supabase, user, workspace }) => journey.unselectCandidate(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, to, note }));
+}

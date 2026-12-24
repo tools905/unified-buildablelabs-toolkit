@@ -445,3 +445,58 @@ export async function prepareEmail(
   const plain = text.replace(/\*\*(.+?)\*\*/g, "$1");
   return { url: gmailComposeUrl({ account: input.account, to: candidate.email, cc, bcc, subject, body: plain }), mode: "link" };
 }
+
+// Selected = their assessment came back, the team liked it, and they go on to the interview rounds.
+// The star in the list marks it (the same as Select in their panel) and takes it back off:
+// either back to In process at the Assessment step, or Rejected. Each with a note, like any decision.
+export async function selectCandidate(supabase: SupabaseClient<any>, input: { workspaceId: string; candidateId: string; userId: string; note: string }) {
+  const { rounds } = await getJourney(supabase, input.candidateId);
+  const current = rounds.find((round) => round.status === "current");
+  if (current?.kind !== "assessment") throw new Error("Only someone at the Assessment step can be marked Selected.");
+  return decide(supabase, { ...input, verdict: "passed", rating: null });
+}
+
+export async function unselectCandidate(
+  supabase: SupabaseClient<any>,
+  input: { workspaceId: string; candidateId: string; userId: string; to: "in_process" | "rejected"; note: string },
+) {
+  const note = decisionSchema.shape.note.parse(input.note);
+  const { data: candidate, error } = await supabase
+    .from("talent_candidates")
+    .select("id, shelf")
+    .eq("id", input.candidateId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!candidate) throw new Error("This candidate no longer exists.");
+  const { rounds } = await getJourney(supabase, input.candidateId);
+  const assessment = rounds.find((round) => round.kind === "assessment");
+  if (candidate.shelf !== "in_process" || assessment?.status !== "passed") throw new Error("They aren't marked Selected.");
+  if (input.to === "rejected") return decide(supabase, { workspaceId: input.workspaceId, candidateId: input.candidateId, userId: input.userId, verdict: "rejected", note, rating: null });
+
+  // Back at the Assessment step: every round after it is put back as not started (the current one
+  // first, so there's never two current rounds), then the assessment is current again.
+  const now = new Date().toISOString();
+  const later = rounds.filter((round) => round.position > assessment.position && round.status !== "upcoming");
+  for (const round of [...later].sort((a, b) => (a.status === "current" ? -1 : b.status === "current" ? 1 : 0))) {
+    const { error: roundError } = await supabase.from("talent_rounds").update({ status: "upcoming", started_at: null, finished_at: null }).eq("id", round.id);
+    if (roundError) throw roundError;
+  }
+  const { error: reopenError } = await supabase.from("talent_rounds").update({ status: "current", finished_at: null }).eq("id", assessment.id);
+  if (reopenError) throw reopenError;
+  await supabase.from("talent_candidates").update({ updated_at: now }).eq("id", input.candidateId);
+  // An interview invite waiting to be sent no longer applies.
+  await supabase.from("talent_email_tasks").update({ status: "skipped", done_at: now, done_by: input.userId }).eq("candidate_id", input.candidateId).eq("status", "pending");
+  const { error: noteError } = await supabase.from("talent_decisions").insert({
+    candidate_id: input.candidateId,
+    workspace_id: input.workspaceId,
+    round_id: assessment.id,
+    stage_label: "Assessment",
+    verdict: "reopened",
+    note,
+    rating: null,
+    decided_by: input.userId,
+  });
+  if (noteError) throw noteError;
+  return { template: null, taskId: null };
+}

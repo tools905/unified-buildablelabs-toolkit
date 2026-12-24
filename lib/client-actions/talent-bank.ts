@@ -19,14 +19,16 @@ import {
   addRoundAction as server_addRoundAction,
   removeRoundAction as server_removeRoundAction,
   markAssessmentAction as server_markAssessmentAction,
-  setAssessmentBriefAction as server_setAssessmentBriefAction,
   attachSubmissionAction as server_attachSubmissionAction,
-  removeSubmissionAction as server_removeSubmissionAction,
   confirmSubmissionAction as server_confirmSubmissionAction,
+  removeSubmissionAction as server_removeSubmissionAction,
+  setAssessmentBriefAction as server_setAssessmentBriefAction,
   saveTemplateAction as server_saveTemplateAction,
   disconnectGmailAction as server_disconnectGmailAction,
   finishEmailTaskAction as server_finishEmailTaskAction,
   prepareEmailAction as server_prepareEmailAction,
+  selectCandidateAction as server_selectCandidateAction,
+  unselectCandidateAction as server_unselectCandidateAction,
 } from "@/app/tools/talent-bank/actions";
 import { safeAction } from "@/lib/utils/safe-action";
 
@@ -116,4 +118,10 @@ export function finishEmailTaskAction(...args: Parameters<typeof server_finishEm
 }
 export function prepareEmailAction(...args: Parameters<typeof server_prepareEmailAction>) {
   return safeAction(server_prepareEmailAction, "talent-bank/prepareEmailAction")(...args);
+}
+export function selectCandidateAction(...args: Parameters<typeof server_selectCandidateAction>) {
+  return safeAction(server_selectCandidateAction, "talent-bank/selectCandidateAction")(...args);
+}
+export function unselectCandidateAction(...args: Parameters<typeof server_unselectCandidateAction>) {
+  return safeAction(server_unselectCandidateAction, "talent-bank/unselectCandidateAction")(...args);
 }
