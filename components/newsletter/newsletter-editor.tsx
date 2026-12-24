@@ -16,6 +16,7 @@ import {
   ListOrdered,
   Pencil,
   Quote,
+  Send,
   SquareCode,
   Trash2,
   X,
@@ -50,6 +51,7 @@ import {
   removeStaleImagesAction,
   updatePostAction,
 } from "@/lib/client-actions/newsletter";
+import { emailPostAction } from "@/app/tools/newsletter/email-actions";
 import type { NewsletterMemberOption, NewsletterPost } from "@/components/newsletter/types";
 
 type SaveState = "saved" | "saving" | "unsaved";
@@ -157,6 +159,8 @@ export function NewsletterEditor({
   const [addingAuthor, setAddingAuthor] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [isPublishing, startPublishing] = useTransition();
+  const [isEmailing, startEmailing] = useTransition();
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget>("website");
   const [coverUrl, setCoverUrl] = useState<string | null>(post.cover_image_url);
@@ -427,6 +431,15 @@ export function NewsletterEditor({
     }, 0);
   }
 
+  function handleEmail() {
+    setEmailError(null);
+    startEmailing(async () => {
+      await flushSave();
+      const result = await emailPostAction(post.id);
+      if (result && !result.ok) setEmailError(result.error);
+    });
+  }
+
   function handlePublish() {
     startPublishing(async () => {
       await flushSave();
@@ -521,9 +534,25 @@ export function NewsletterEditor({
             <span className="@max-[900px]:hidden">Cross-posts</span>
           </Button>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="order-2 whitespace-nowrap @min-[661px]:order-3"
+          onClick={handleEmail}
+          disabled={isEmailing || post.status !== "published"}
+          title={post.status === "published" ? "Email this post to a list" : "Publish this post first, then you can send it"}
+        >
+          <Send className="mr-1.5 h-3.5 w-3.5" />
+          {isEmailing ? "Opening…" : "Send"}
+        </Button>
         <Button type="button" className="order-2 whitespace-nowrap @min-[661px]:order-3" onClick={handlePublish} disabled={isPublishing}>
           {post.status === "published" ? "Republish" : "Publish"}
         </Button>
+        {emailError ? (
+          <p role="alert" className="order-4 basis-full text-right text-sm text-destructive">
+            {emailError}
+          </p>
+        ) : null}
       </div>
 
       {previewing ? (

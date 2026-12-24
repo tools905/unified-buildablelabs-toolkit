@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeAuditLog } from "@/lib/services/audit-service";
+import { slugify } from "@/lib/utils/slugify";
 import { getWorkspaceByName } from "@/lib/services/workspace-service";
 import {
   updateNewsletterPostSchema,
@@ -22,17 +23,6 @@ import {
 } from "@/lib/utils/newsletter-versions";
 
 export const NEWSLETTER_POST_SELECT = "*";
-
-function slugify(title: string) {
-  const base = title
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-  return base || "issue";
-}
 
 export async function createDraft(
   supabase: SupabaseClient<any>,

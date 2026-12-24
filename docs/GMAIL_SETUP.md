@@ -1,5 +1,8 @@
 # Gmail tracking for Talent Bank: one-time setup
 
+Newsletters to an uploaded list use the same Google app with a separate, send-only connection. The two extra
+steps are in `docs/NEWSLETTER_EMAILS.md`.
+
 About 10 minutes. Do it signed in to Google as **aditi@buildablelabs.com**. Because the app is marked
 *Internal*, only @buildablelabs.com accounts can use it and Google doesn't need to review it.
 

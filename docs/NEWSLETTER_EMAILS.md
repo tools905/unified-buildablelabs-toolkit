@@ -1,0 +1,93 @@
+# Emailing a blog post to a list
+
+1. **Newsletter** page, *Email lists*: add people one at a time or from a sheet (`.csv` or `.xlsx`).
+2. Open a published post and press **Send**. The email is filled in from the post and can be edited.
+3. Choose the list. More people can be added here too.
+4. Not connected yet? The page asks for a **Gmail** account first. Newsletters go out from that address.
+5. Send the test to the person in CC, wait for their OK, then send to the list.
+
+Drafts, progress and history: `/tools/newsletter/emails` ("List emails").
+
+This is separate from the envelope icon and *Sends*, which email a post to people who signed up on the website
+(`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 083).
+
+## Practice mode and live mode
+
+Real email goes out only when `NEWSLETTER_LIST_DELIVERY=live`. With anything else, "sent" messages are written as
+JSON files to `NEWSLETTER_LIST_OUTBOX_DIR` (default: a folder in the system temp directory), connecting Gmail is
+only pretended, and every page says "Practice mode". Never set `live` in a local `.env`.
+
+A send belongs to the mode it was started in. A practice-mode machine connected to the live database leaves
+real sends alone, and a practice test doesn't unlock a live send.
+
+| Variable | Needed for live | Meaning |
+|---|---|---|
+| `NEWSLETTER_LIST_DELIVERY` | yes | `live` or `simulate` |
+| `NEWSLETTER_LIST_CC` | yes | one address, in CC on every email; must get the test first |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | the Google app Talent Bank uses. Changing the secret means everyone connects again |
+| `NEXT_PUBLIC_APP_URL` | yes | unsubscribe links and Google's way back are built from it |
+| `NEWSLETTER_SITE_URL`, `NEWSLETTER_POST_PATH` | no | where the link to the post goes (shared with the website newsletter) |
+| `NEWSLETTER_LIST_BATCH_SIZE` | no (5) | emails sent at the same time |
+| `NEWSLETTER_LIST_BATCH_PAUSE_MS` | no (5500) | pause between batches |
+
+## Gmail
+
+Each person connects their own account (`newsletter_senders`). The permission only allows sending, not reading.
+Google's limits (checked 2026-12-24): about 60 emails a minute through the API, which the defaults stay under,
+and about 2,000 emails a day per paid Workspace account, shared with that person's normal email. When the
+daily limit is hit the send pauses; press Resume the next day.
+
+Bounces arrive as ordinary emails in the sender's inbox. The toolkit doesn't see them, and it doesn't count opens
+or clicks.
+
+## The person in CC
+
+`NEWSLETTER_LIST_CC` is copied on every email, where the recipient can see it. Tests go to one address with nobody
+copied, and only a test sent to `NEWSLETTER_LIST_CC` unlocks the send. Nothing records their OK; ask them for it.
+
+- They get one email per person on the list.
+- Their copy carries the recipient's own unsubscribe link. **If they click it, or use their mail app's unsubscribe
+  button, that recipient is unsubscribed.**
+
+## How a send works
+
+1. `start_newsletter_email_send()` checks, under a lock, that this version was tested and the list is still the
+   size that was confirmed. It adds one `newsletter_email_sends` row per person, leaving out anyone unsubscribed.
+2. `runNewsletterSend()` claims small batches with `claim_newsletter_email_sends()`, which hands each row to one
+   worker and drops anyone who has unsubscribed since. A run lasts up to 45 seconds.
+3. The `toolkit-newsletter-list-send` cron job starts the next run every minute until all rows are settled.
+
+**No double emails.** There is one row per issue and address (unique in the database). Gmail can't recognise a
+repeated request, so when it's unclear whether an email went out (a dropped connection, a Gmail error, a worker
+that died) the row is marked failed with "may or may not have arrived" and never retried.
+
+**Failures.** Problems that certainly happened before sending are retried 3 times (after 5 s, 30 s, 2 min). If
+Google refuses the account itself (access withdrawn, daily limit) the send pauses, nobody is marked failed, and
+the page shows Resume.
+
+**Unsubscribing.** The link opens `/unsubscribe/<token>`, which unsubscribes with no second click. The page
+does this with a POST from the browser, because mail scanners open every link and must not unsubscribe people.
+Mail apps' own button posts to `/api/newsletter/unsubscribe/<token>`.
+
+## Trying it locally
+
+Needs Docker. This never touches the hosted project.
+
+```bash
+./scripts/local-supabase.sh        # prints the commands to load its settings
+npx vitest run                     # includes tests/integration once those settings are loaded
+./scripts/local-supabase.sh stop   # deletes the local database
+```
+
+In practice mode, addresses starting `fail-permanent` or `fail-temporary` fail that way.
+
+## Going live
+
+1. Apply `083_newsletter_list_emails.sql` to the hosted project. `toolkit_app_url` and `toolkit_cron_secret` must
+   be in Supabase Vault (the other cron jobs already use them).
+2. In the Google Cloud project from `docs/GMAIL_SETUP.md`:
+   - **Data Access**: add the scope `.../auth/gmail.send`.
+   - **Clients**: add the redirect address `https://<app>/teams/api/newsletter/gmail/callback`.
+3. In Vercel, Production only: set `NEWSLETTER_LIST_CC`, check that `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+   are there, and set `NEWSLETTER_LIST_DELIVERY=live` last. Redeploy.
+4. Send to a small list of our own addresses first.

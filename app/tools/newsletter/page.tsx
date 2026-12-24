@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { NewPostButton } from "@/components/newsletter/new-post-button";
+import { EmailLists } from "@/components/newsletter-email/email-lists";
 import { NewsletterPostsList } from "@/components/newsletter/posts-list";
 import type { NewsletterSendStatus } from "@/components/newsletter/types";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
+import { listLists } from "@/lib/services/newsletter-list-email-service";
 import * as newsletterService from "@/lib/services/newsletter-service";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
@@ -17,9 +19,10 @@ export default async function NewsletterPage() {
   const { supabase, user } = await requireUser("/tools/newsletter");
   const workspace = await requireDefaultWorkspace(supabase, user.id);
 
-  const [posts, admin, sends] = await Promise.all([
+  const [posts, admin, lists, sends] = await Promise.all([
     newsletterService.listPosts(supabase, workspace.id),
     isWorkspaceAdmin(workspace.id, user.id, supabase),
+    listLists(supabase, workspace.id),
     supabase.from("newsletter_sends").select("post_id, status").eq("workspace_id", workspace.id).neq("status", "cancelled"),
   ]);
   if (sends.error) throw sends.error;
@@ -41,12 +44,16 @@ export default async function NewsletterPage() {
         actions={
           <>
             <Button asChild variant="outline">
+              <Link href="/tools/newsletter/emails">List emails</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href="/tools/newsletter/sends">Sends</Link>
             </Button>
             <NewPostButton />
           </>
         }
       />
+      <EmailLists lists={lists} />
       <NewsletterPostsList
         initialPosts={posts}
         authorsById={authorsById}
