@@ -73,6 +73,13 @@ describe("the email itself", () => {
     expect(mimeMessage({ name: "", email: "a@example.com" }, message)).not.toMatch(/^Cc:/m);
   });
 
+  it("can carry another name, and send replies to someone else", () => {
+    const mime = mimeMessage({ name: "Ananya", email: "ananya@example.com" }, { ...message, fromName: "The Times", replyTo: "reviewer@example.com" });
+    expect(mime).toContain('From: "The Times" <ananya@example.com>\r\n');
+    expect(mime).toContain("\r\nReply-To: reviewer@example.com\r\n");
+    expect(mimeMessage({ name: "A", email: "a@example.com" }, message)).not.toMatch(/^Reply-To:/m);
+  });
+
   it("keeps header lines safe and body lines short, and survives emoji and long text", () => {
     const subject = `नमस्ते 👋 ${"long ".repeat(30)}\r\nBcc: someone@example.com`;
     const html = `<p>${"é".repeat(2000)}</p>`;

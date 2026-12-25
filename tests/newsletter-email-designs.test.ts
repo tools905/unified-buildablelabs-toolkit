@@ -24,6 +24,12 @@ describe("email designs", () => {
       }
       expect(contrast(design.banner.color, design.banner.background)).toBeGreaterThan(4.5);
     }
+    if (design.edition) {
+      const { picture } = design.edition;
+      for (const file of ["greeting.gif", "greeting.png", "snow-left.gif", "snow-left.png", "snow-right.gif", "snow-right.png"].map((name) => `${picture}-${name}`)) {
+        expect(existsSync(path.join(process.cwd(), "public/email", file)), file).toBe(true);
+      }
+    }
     expect(contrast(design.accent, "#ffffff")).toBeGreaterThan(4.5);
     expect(contrast(design.footer.text, design.footer.background)).toBeGreaterThan(4.5);
     if (design.greeting) {

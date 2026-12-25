@@ -13,6 +13,9 @@ export type EmailDesign = {
   accent: string;
   footer: { background: string; text: string };
   banner: { name: string; alt: string; background: string; color: string } | null;
+  // Set for a magazine-style email: masthead, story picture, headline, snow down both sides and a greeting picture at
+  // the end. `picture` names files in public/email. It goes out as `sender` instead of the person's own name.
+  edition: { label: string; sender: string; picture: string; alt: string; rail: string } | null;
   // Offered on the page, never filled in by itself.
   greeting: { subject: string; preview_text: string; intro: string } | null;
   // First and last day (MM-DD, India time) it is suggested.
@@ -26,15 +29,17 @@ export const emailDesigns: Record<EmailDesignId, EmailDesign> = {
     accent: "#0b3fde",
     footer: { background: "#f5f6f8", text: "#5b6270" },
     banner: null,
+    edition: null,
     greeting: null,
     season: null,
   },
   christmas: {
     label: "Christmas",
-    background: "#dfe9f6",
-    accent: "#b3261e",
-    footer: { background: "#14503f", text: "#e3f1ea" },
-    banner: { name: "christmas", alt: "Merry Christmas from all of us at BuildableLabs", background: "#12294a", color: "#ffffff" },
+    background: "#e3e9e8",
+    accent: "#16434a",
+    footer: { background: "#fcfbf6", text: "#526469" },
+    banner: null,
+    edition: { label: "Christmas edition", sender: "The BuildableLabs Times", picture: "christmas-2026", alt: "Merry Christmas", rail: "#15343e" },
     greeting: {
       subject: "Merry Christmas from BuildableLabs 🎄",
       preview_text: "A little warmth, and a big thank you, from all of us.",
@@ -49,6 +54,7 @@ export const emailDesigns: Record<EmailDesignId, EmailDesign> = {
     accent: "#2a3a9c",
     footer: { background: "#101a45", text: "#dfe5ff" },
     banner: { name: "new-year", alt: "Happy New Year from all of us at BuildableLabs", background: "#101a45", color: "#f4c95d" },
+    edition: null,
     greeting: {
       subject: "Happy New Year from BuildableLabs 🎆",
       preview_text: "Thank you for this year. Here's to the next one.",

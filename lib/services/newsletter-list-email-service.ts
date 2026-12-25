@@ -7,7 +7,7 @@ import type { CapsulePlatform } from "@/lib/capsule/types";
 import { deliverySetupProblem, getMailer, newsletterCc } from "@/lib/services/newsletter-gmail-mailer";
 import { emailExcerpt } from "@/lib/services/newsletter-summary-service";
 import { senderFor } from "@/lib/services/newsletter-gmail-service";
-import { unsubscribeUrls } from "@/lib/services/newsletter-list-send-service";
+import { senderDetails, unsubscribeUrls } from "@/lib/services/newsletter-list-send-service";
 import { isSimulatedDelivery } from "@/lib/utils/newsletter-delivery-mode";
 import { issueUrl } from "@/lib/utils/newsletter-issue";
 import { renderNewsletterEmail } from "@/lib/utils/newsletter-list-email-template";
@@ -26,6 +26,8 @@ import {
   type UpdateNewsletterEmailInput,
 } from "@/lib/validation/newsletter-email-schema";
 import type { NewsletterEmail, NewsletterEmailStats, NewsletterListStats, PreviewContact } from "@/components/newsletter-email/types";
+
+const MAX_TEST_ADDRESSES = 5;
 
 // Something the person can fix, worded for them. Anything else stays a generic failure.
 export class NewsletterProblem extends Error {}
@@ -160,7 +162,7 @@ async function fillCrossPostLinks(
 export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: string, userId: string, authorName: string, postId: string) {
   const { data: post, error } = await supabase
     .from("newsletter_posts")
-    .select("id, title, deck, body, slug, status")
+    .select("id, title, deck, body, slug, status, cover_image_url")
     .eq("workspace_id", workspaceId)
     .eq("id", postId)
     .maybeSingle();
@@ -198,6 +200,7 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
       story_title: post.title.slice(0, 300),
       story_excerpt: (await emailExcerpt(post.title, post.body ?? "")).slice(0, 20000),
       site_url: link.toString(),
+      cover_url: (post.cover_image_url ?? "").split("#")[0].slice(0, 2000),
     })
     .select("id, medium_url, substack_url")
     .single();
@@ -293,7 +296,7 @@ async function requireSender(admin: SupabaseClient<any>, userId: string) {
   if (!(await senderFor(admin, userId))) throw new NewsletterProblem("Connect your Gmail account first.");
 }
 
-// Sends the saved draft to one address and remembers which version was tested.
+// Sends the saved draft to up to five addresses, each on its own, and remembers which version was tested.
 export async function sendTest(
   admin: SupabaseClient<any>,
   email: NewsletterEmail,
@@ -302,26 +305,37 @@ export async function sendTest(
   firstName: string,
 ) {
   if (email.status !== "draft") throw new NewsletterProblem("This newsletter has already been sent.");
-  const to = emailAddressSchema.safeParse(rawTo);
-  if (!to.success) throw new NewsletterProblem("Enter a valid email address for the test.");
+  const addresses = Array.from(new Set(rawTo.toLowerCase().split(/[\s,;]+/).filter(Boolean)));
+  if (!addresses.length || addresses.some((address) => !emailAddressSchema.safeParse(address).success)) {
+    throw new NewsletterProblem("Enter a valid email address for the test. Put a comma between two.");
+  }
+  if (addresses.length > MAX_TEST_ADDRESSES) throw new NewsletterProblem(`A test can go to ${MAX_TEST_ADDRESSES} people at most.`);
   assertReady(email);
   await requireSender(admin, userId);
 
   const urls = unsubscribeUrls("test");
-  const rendered = renderNewsletterEmail(email, { firstName, unsubscribeUrl: urls.page });
+  const reviewer = newsletterCc();
+  const rendered = renderNewsletterEmail(email, { firstName, unsubscribeUrl: urls.page, contactEmail: reviewer });
   const send = await getMailer(admin, userId);
-  const result = await send({
-    to: to.data,
-    ...rendered,
-    subject: `[Test] ${rendered.subject}`,
-    oneClickUnsubscribeUrl: urls.oneClick,
-    key: `newsletter-test/${randomUUID()}`,
-  });
-  if (!result.ok) throw new NewsletterProblem(`The test didn't send: ${result.message}`);
+  const sent: string[] = [];
+  let failed: string | null = null;
+  for (const to of addresses) {
+    const result = await send({
+      to,
+      ...rendered,
+      ...senderDetails(email),
+      subject: `[Test] ${rendered.subject}`,
+      oneClickUnsubscribeUrl: urls.oneClick,
+      key: `newsletter-test/${randomUUID()}`,
+    });
+    if (result.ok) sent.push(to);
+    else failed ??= `The test to ${to} didn't send: ${result.message}`;
+  }
+  if (!sent.length) throw new NewsletterProblem(failed ?? "The test didn't send.");
 
   // With a reviewer set, a test to anyone else is fine but doesn't unlock the send.
-  const reviewer = newsletterCc();
-  if (reviewer && to.data.toLowerCase() !== reviewer) return { to: to.data, version: email.content_version, unlocks: false };
+  const outcome = { to: sent.join(", "), failed, version: email.content_version };
+  if (reviewer && !sent.includes(reviewer)) return { ...outcome, unlocks: false };
 
   const { error } = await admin
     .from("newsletter_emails")
@@ -329,7 +343,7 @@ export async function sendTest(
     .eq("id", email.id)
     .eq("status", "draft");
   if (error) throw error;
-  return { to: to.data, version: email.content_version, unlocks: true };
+  return { ...outcome, unlocks: true };
 }
 
 // The database function re-checks everything under a lock; this only words the refusals.

@@ -14,9 +14,19 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 // Rendered by the same code as the real email.
-export function EmailPreview({ content, firstName, unsubscribeUrl }: { content: NewsletterEmailContent; firstName: string; unsubscribeUrl: string }) {
+export function EmailPreview({
+  content,
+  firstName,
+  unsubscribeUrl,
+  contactEmail,
+}: {
+  content: NewsletterEmailContent;
+  firstName: string;
+  unsubscribeUrl: string;
+  contactEmail: string | null;
+}) {
   const [view, setView] = useState<View>("desktop");
-  const email = useMemo(() => renderNewsletterEmail(content, { firstName, unsubscribeUrl }), [content, firstName, unsubscribeUrl]);
+  const email = useMemo(() => renderNewsletterEmail(content, { firstName, unsubscribeUrl, contactEmail }), [content, firstName, unsubscribeUrl, contactEmail]);
 
   return (
     <div className="border border-border bg-card">

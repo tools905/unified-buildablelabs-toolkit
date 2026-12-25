@@ -25,6 +25,11 @@ The Design box in the editor offers Classic, Christmas and New Year (`lib/utils/
 the page suggests one, but never picks it. "Use the … greeting" replaces the subject, preview text and intro, only when
 pressed. Changing the design counts as an edit, so the test has to be sent again.
 
+Christmas is a magazine-style email ("The BuildableLabs Times"): masthead, story picture, topic and headline, snow down both
+sides and a greeting at the end. It goes out under that name, still from the sender's own address. Its pictures are
+`public/email/christmas-2026-*`, made from an outside video, so `scripts/email-art` doesn't redraw them. The older
+`christmas-banner` and `christmas-footer` stay for emails already sent.
+
 The moving banner is a GIF, because mail apps don't reliably run website animation. Its first frame is complete, for apps that
 don't play GIFs, and people who asked for less motion get a still picture where their app supports it.
 
@@ -62,6 +67,9 @@ Bounces arrive as ordinary emails in the sender's inbox. The toolkit doesn't see
 or clicks.
 
 ## The person in CC
+
+Replies to every email go to this person too (`Reply-To`), and so does the envelope icon in the Christmas design.
+A test can go to up to 5 addresses at once; it has to include this person to unlock the send.
 
 `NEWSLETTER_LIST_CC` is copied on every email, where the recipient can see it. Tests go to one address with nobody
 copied, and only a test sent to `NEWSLETTER_LIST_CC` unlocks the send. Nothing records their OK; ask them for it.
@@ -104,7 +112,7 @@ In practice mode, addresses starting `fail-permanent` or `fail-temporary` fail t
 
 ## Going live
 
-1. Apply `20261225060000_newsletter_list_emails.sql`, then `20261225120000_newsletter_email_designs.sql`, to the hosted project before deploying. `toolkit_app_url` and `toolkit_cron_secret` must
+1. Apply `20261225060000_newsletter_list_emails.sql`, then `20261225120000_newsletter_email_designs.sql` and `20261225160000_newsletter_email_story_details.sql`, to the hosted project before deploying. `toolkit_app_url` and `toolkit_cron_secret` must
    be in Supabase Vault (the other cron jobs already use them).
 2. In the Google Cloud project from `docs/GMAIL_SETUP.md`:
    - **Data Access**: add the scope `.../auth/gmail.send`.
