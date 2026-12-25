@@ -529,15 +529,29 @@ describe("reading what candidates send", () => {
 });
 
 describe("nothing sends candidate email", () => {
-  it("has no code path that calls Gmail's send endpoints or asks for the send scope", async () => {
+  const filesWith = async (pattern: string) => {
     const { execFileSync } = await import("node:child_process");
-    let hits = "";
     try {
-      hits = execFileSync("grep", ["-rlE", "messages/send|drafts/send|auth/gmail\\.send", "lib", "app"], { cwd: __dirname + "/..", encoding: "utf8" }).trim();
+      return execFileSync("grep", ["-rlE", pattern, "lib", "app", "components"], { cwd: __dirname + "/..", encoding: "utf8" }).trim().split("\n").sort();
     } catch (error) {
-      // grep exits 1 when nothing matches, which is what we want; anything else is a real failure.
+      // grep exits 1 when nothing matches; anything else is a real failure.
       if ((error as { status?: number }).status !== 1) throw error;
+      return [];
     }
-    expect(hits).toBe("");
+  };
+
+  // Newsletters to an uploaded list are the one thing the toolkit sends through Gmail, from an account
+  // connected for that alone (docs/NEWSLETTER_EMAILS.md).
+  it("calls Gmail's send endpoints, or asks for the send scope, only for newsletters", async () => {
+    expect(await filesWith("messages/send|drafts/send|auth/gmail\\.send")).toEqual([
+      "lib/services/newsletter-gmail-mailer.ts",
+      "lib/services/newsletter-gmail-service.ts",
+    ]);
+  });
+
+  it("never reaches the newsletter's sender from Talent Bank or the connector", async () => {
+    const users = await filesWith("newsletter-(gmail|list)-(mailer|service|email-service|send-service)");
+    expect(users.length).toBeGreaterThan(0);
+    expect(users.filter((file) => !/newsletter/.test(file))).toEqual([]);
   });
 });

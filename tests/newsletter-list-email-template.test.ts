@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { personalize, RECEIVING_REASON, renderNewsletterEmail, withUtm } from "@/lib/utils/newsletter-list-email-template";
+import { newsletterEmailProblems, updateNewsletterEmailSchema, type NewsletterEmailContent } from "@/lib/validation/newsletter-email-schema";
+
+const content: NewsletterEmailContent = {
+  subject: "What we learned, {{first_name}}",
+  preview_text: "A short look back",
+  intro: "Hi {{first_name}},\n\nIt has been a <busy> month.",
+  story_title: "Shipping Small & Often",
+  story_excerpt: "First paragraph.\n\nSecond paragraph.",
+  site_url: "https://buildablelabs.com/blog/small?ref=1#top",
+  medium_url: "https://medium.com/@bl/small",
+  substack_url: "",
+  reading_items: [{ description: "On queues", url: "https://example.com/queues" }],
+  sign_off_name: "Ananya",
+};
+const unsubscribeUrl = "https://app.example.com/teams/unsubscribe/abc";
+const render = (firstName = "Asha", change: Partial<NewsletterEmailContent> = {}) =>
+  renderNewsletterEmail({ ...content, ...change }, { firstName, unsubscribeUrl });
+const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1].replaceAll("&amp;", "&"));
+
+describe("personalize", () => {
+  it("fills the name in, or says there", () => {
+    expect(personalize("Hi {{first_name}} and {{ First_Name }}", "Asha")).toBe("Hi Asha and Asha");
+    expect(personalize("Hi {{first_name}}", "  ")).toBe("Hi there");
+    expect(personalize("Hi {{first_name}}", "$&")).toBe("Hi $&");
+  });
+});
+
+describe("withUtm", () => {
+  it("keeps the rest of the address", () => {
+    expect(withUtm("https://a.com/p?ref=1#top", "my-post")).toBe(
+      "https://a.com/p?ref=1&utm_source=newsletter&utm_medium=email&utm_campaign=my-post#top",
+    );
+  });
+});
+
+describe("renderNewsletterEmail", () => {
+  it("adds UTM parameters to every link except unsubscribe, in both versions", () => {
+    const { html, text } = render();
+    const links = hrefs(html);
+    const textLinks = text.match(/https?:\/\/\S+/g) ?? [];
+    for (const all of [links, textLinks]) {
+      expect(all.length).toBeGreaterThanOrEqual(5);
+      for (const link of all) {
+        if (link === unsubscribeUrl) continue;
+        expect(link).toContain("utm_source=newsletter&utm_medium=email&utm_campaign=shipping-small-often");
+      }
+      expect(all).toContain(unsubscribeUrl);
+    }
+  });
+
+  it("escapes what people type and what the sheet contains", () => {
+    const { html } = render('<img src=x onerror="a()">');
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;busy&gt;");
+    expect(html).toContain("Shipping Small &amp; Often");
+  });
+
+  it("says why they got it and how to stop, in both versions", () => {
+    const { html, text } = render();
+    expect(html).toContain("You&#39;re receiving this because you&#39;ve worked with BuildableLabs.");
+    expect(text).toContain(RECEIVING_REASON);
+    expect(text).toContain(`Unsubscribe: ${unsubscribeUrl}`);
+  });
+
+  it("points the button at the first link there is and lists the rest", () => {
+    expect(render().text).toMatch(/Read the full post: https:\/\/buildablelabs\.com[\s\S]*Also on Medium: https:\/\/medium/);
+    expect(render("A", { site_url: "" }).text).toMatch(/Read the full post: https:\/\/medium/);
+  });
+
+  it("leaves out the reading section when it is empty", () => {
+    expect(render("A", { reading_items: [{ description: "", url: "" }] }).html).not.toContain("What else we're reading");
+  });
+
+  it("never lets an unsafe link through", () => {
+    expect(render("A", { site_url: "javascript:alert(1)" }).html).not.toContain("javascript:");
+  });
+
+  it("keeps the subject on one line", () => {
+    expect(render("Asha\r\nBcc: x@y.com").subject).toBe("What we learned, Asha Bcc: x@y.com");
+  });
+});
+
+describe("newsletterEmailProblems", () => {
+  it("passes a finished issue", () => expect(newsletterEmailProblems(content)).toEqual([]));
+
+  it("catches missing parts, broken links and misspelt placeholders", () => {
+    expect(newsletterEmailProblems({ ...content, subject: " " })).toEqual(["Add a subject line."]);
+    expect(newsletterEmailProblems({ ...content, medium_url: "medium.com/x" })[0]).toContain("Medium link");
+    expect(newsletterEmailProblems({ ...content, intro: "Hi {{firstname}}" })[0]).toContain("{{firstname}}");
+    expect(newsletterEmailProblems({ ...content, site_url: "", medium_url: "" })).toEqual(["Add at least one link to the full post."]);
+  });
+
+  it("limits preview text to 90 characters when saving", () => {
+    expect(updateNewsletterEmailSchema.safeParse({ ...content, list_id: null, preview_text: "x".repeat(91) }).success).toBe(false);
+  });
+});

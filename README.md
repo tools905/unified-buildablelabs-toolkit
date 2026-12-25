@@ -18,6 +18,8 @@ areas for current and future team workflows.
   one-PDF downloads, assignment emails and a posting calendar.
 - Meetings: recap of past meetings ingested from Granola once a summary is
   generated (see `docs/GRANOLA_INTEGRATION.md`).
+- Newsletter: posts for the website, plus emailing an issue to an uploaded list of
+  contacts (see `docs/NEWSLETTER_EMAILS.md`).
 
 See `docs/ARCHITECTURE.md` for how these fit together, `docs/DEPLOYMENT.md`
 for deployment/env setup, and `CONTRIBUTING.md` for the dev workflow.
@@ -114,6 +116,8 @@ but the product treats this as one internal workspace.
 - `/tools/meetings`
 - `/tools/content-board`
 - `/tools/content-board/calendar`
+- `/tools/newsletter`
+- `/tools/newsletter/emails`
 - `/admin/audit-logs`
 - `/team`, `/team/logs` (admins only)
 

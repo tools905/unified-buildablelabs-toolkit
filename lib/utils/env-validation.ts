@@ -18,6 +18,11 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().min(1),
   EMAIL_FROM: z.string().min(1),
 
+  // Newsletter emails — nothing is really sent until NEWSLETTER_LIST_DELIVERY=live
+  // (see docs/NEWSLETTER_EMAILS.md)
+  NEWSLETTER_LIST_DELIVERY: z.enum(["live", "simulate"]).optional(),
+  NEWSLETTER_LIST_CC: z.string().optional(),
+
   // AI / LLM
   OPENROUTER_API_KEY: z.string().min(1),
   OPENROUTER_MODEL: z.string().min(1),

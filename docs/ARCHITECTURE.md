@@ -71,6 +71,11 @@ Linear integration (`022_linear_integration.sql`) — link-only:
   are searchable (also the privacy boundary, since one shared API key sees
   everything, see `linear-client.ts`) and the suggestion confidence threshold
 
+Newsletter emails (`20261225060000_newsletter_list_emails.sql`), see `docs/NEWSLETTER_EMAILS.md`:
+- `newsletter_contacts`, `newsletter_lists`, `newsletter_list_contacts`, `newsletter_unsubscribes`
+- `newsletter_emails` (an issue) and `newsletter_email_sends` (one row per issue and person: queue and record)
+- `newsletter_senders` (the Gmail account each person sends from; server only)
+
 ## Services (`lib/services`)
 
 - `ticket-service.ts` — ticket CRUD, filtering, bulk operations, comments
@@ -153,6 +158,7 @@ Per `cron.schedule(...)` calls actually present in the migrations:
 | `toolkit-meeting-digest-daily` | 08:00 UTC daily | `/api/cron/meeting-digests?type=daily` |
 | `toolkit-meeting-digest-weekly` | 17:00 UTC Friday | `/api/cron/meeting-digests?type=weekly` |
 | `toolkit-process-new-meetings` | 01:30 UTC daily | `/api/cron/process-new-meetings` |
+| `toolkit-newsletter-list-send` (`20261225060000_newsletter_list_emails.sql`) | every minute, only while a send is under way | `/api/cron/newsletter-send` |
 | `toolkit-content-cleanup` (`029_content_attachments_reviews.sql`) | 02:30 UTC daily | `/api/cron/content-cleanup` (deletes uploaded files of Content Board ideas posted more than 30 days ago) |
 | `toolkit-newsletter-queue` (`044_newsletter_email_capture.sql`) | every 5 min | `/api/cron/newsletter` (retries newsletter confirmation emails that failed to send; starts issue sends that are due and sends their emails in batches of 100) |
 | `toolkit-newsletter-cleanup` (`044_newsletter_email_capture.sql`) | 02:45 UTC daily | `/api/cron/newsletter?task=cleanup` (removes subscribers who never confirmed within 30 days, old rate-limit rows, webhook events older than 180 days) |

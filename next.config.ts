@@ -29,7 +29,7 @@ const nextConfig: NextConfig = {
     staleTimes: {
       dynamic: 30,
     },
-    // Talent Bank's spreadsheet import sends the file to a server action.
+    // Talent Bank's spreadsheet import sends the file to a server action; so does Newsletter's contact upload.
     serverActions: {
       bodySizeLimit: "6mb",
     },
