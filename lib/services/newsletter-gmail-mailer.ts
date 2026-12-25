@@ -15,6 +15,10 @@ export type NewsletterMessage = {
   to: string;
   // Copied in, and visible to the person it goes to.
   cc?: string;
+  // Where a reply goes, when that isn't the sender.
+  replyTo?: string;
+  // Shown instead of the sender's own name.
+  fromName?: string;
   subject: string;
   html: string;
   text: string;
@@ -95,9 +99,10 @@ export function mimeMessage(from: { name: string; email: string }, message: News
     base64Lines(body),
   ];
   return [
-    `From: ${fromHeader(from.name, from.email)}`,
+    `From: ${fromHeader(message.fromName ?? from.name, from.email)}`,
     `To: ${message.to}`,
     ...(message.cc ? [`Cc: ${message.cc}`] : []),
+    ...(message.replyTo ? [`Reply-To: ${message.replyTo}`] : []),
     `Subject: ${headerText(message.subject)}`,
     `List-Unsubscribe: <${message.oneClickUnsubscribeUrl}>`,
     "List-Unsubscribe-Post: List-Unsubscribe=One-Click",

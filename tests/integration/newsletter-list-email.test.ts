@@ -192,6 +192,9 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
       await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited", design: "christmas" });
       await expect(start()).rejects.toThrow("test of this version");
       await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
+      await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited", design: "christmas", topic: "New topic" });
+      await expect(start()).rejects.toThrow("test of this version");
+      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
       await expect(start()).resolves.toBe(1);
     });
 
@@ -213,6 +216,13 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
         const test = JSON.parse(await readFile(path.join(outbox, file), "utf8"));
         expect(test.to).toBe("reviewer@example.com");
         expect(test).not.toHaveProperty("cc");
+        expect(test.replyTo).toBe("reviewer@example.com");
+
+        const several = await emailService.sendTest(admin, await reload(id), userId, "one@example.com, fail-permanent@example.com two@example.com", "");
+        expect(several).toMatchObject({ to: "one@example.com, two@example.com", unlocks: false });
+        expect(several.failed).toContain("fail-permanent@example.com");
+        await expect(emailService.sendTest(admin, await reload(id), userId, "one@example.com, nope", "")).rejects.toThrow("valid email");
+        await expect(emailService.sendTest(admin, await reload(id), userId, "a@x.com b@x.com c@x.com d@x.com e@x.com f@x.com", "")).rejects.toThrow("5 people");
 
         await start();
         const messages: { to: string; cc?: string }[] = [];

@@ -52,6 +52,9 @@ function editable(email: NewsletterEmail): Values {
     reading_items: email.reading_items,
     sign_off_name: email.sign_off_name,
     design: email.design,
+    cover_url: email.cover_url,
+    topic: email.topic,
+    button_label: email.button_label,
   };
 }
 
@@ -204,7 +207,7 @@ export function EmailComposer({
       const result = await sendTestAction(email.id, testTo, firstName);
       if (result.ok) {
         if (result.data.unlocks) setTestedVersion(result.data.version);
-        setTestResult({ ok: true, message: `Test sent to ${result.data.to}.` });
+        setTestResult({ ok: !result.data.failed, message: [`Test sent to ${result.data.to}.`, result.data.failed].filter(Boolean).join(" ") });
       } else setTestResult({ ok: false, message: result.error });
     });
   }
@@ -235,7 +238,7 @@ export function EmailComposer({
     });
   }
 
-  const { label: designLabel, greeting } = emailDesign(values.design);
+  const { label: designLabel, greeting, edition } = emailDesign(values.design);
   const greetingUsed =
     !greeting || (values.subject === greeting.subject && values.preview_text === greeting.preview_text && values.intro === greeting.intro);
   const whyNotSend = problems[0] ?? (!list ? "Choose a list." : !tested ? reviewer ? `Send ${reviewer} a test of this version first.` : "Send yourself a test of this version first." : null);
@@ -309,7 +312,7 @@ export function EmailComposer({
                   <Input {...field} maxLength={PREVIEW_TEXT_MAX} value={values.preview_text} onChange={(e) => set("preview_text", e.target.value)} />
                 )}
               </Field>
-              <Field label="Personal intro" note={'{{first_name}} becomes their name, or "there" when we don\'t have one.'}>
+              <Field label="Personal intro (optional)" note={'{{first_name}} becomes their name, or "there" when we don\'t have one.'}>
                 {(field) => (
                   <Textarea
                     {...field}
@@ -328,12 +331,27 @@ export function EmailComposer({
               <CardTitle>Main story</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              <Field label="Blog title">
+              {edition ? (
+                <>
+                  <Field label="Story picture (optional)" note={linkNote(values.cover_url).note ?? "A link to the picture. The blog's cover is filled in for you."} noteTone={linkNote(values.cover_url).noteTone}>
+                    {(field) => <Input {...field} type="url" placeholder="https://" value={values.cover_url} onChange={(e) => set("cover_url", e.target.value)} />}
+                  </Field>
+                  <Field label="Topic (optional)" note="The small line above the headline, next to the author's name.">
+                    {(field) => <Input {...field} maxLength={80} value={values.topic} onChange={(e) => set("topic", e.target.value)} />}
+                  </Field>
+                </>
+              ) : null}
+              <Field label={edition ? "Headline" : "Blog title"}>
                 {(field) => <Input {...field} maxLength={300} value={values.story_title} onChange={(e) => set("story_title", e.target.value)} />}
               </Field>
-              <Field label="Opening and summary" note="The first few lines of the post, then short points. Start a line with - to make it a bullet.">
+              <Field label="Opening and summary" note="The first few lines of the post, then short points. Start a line with - to make it a bullet, and put ** around words to make them bold.">
                 {(field) => (
                   <Textarea {...field} className="min-h-56" maxLength={20000} value={values.story_excerpt} onChange={(e) => set("story_excerpt", e.target.value)} />
+                )}
+              </Field>
+              <Field label="Button text (optional)">
+                {(field) => (
+                  <Input {...field} maxLength={60} placeholder="Read the full post" value={values.button_label} onChange={(e) => set("button_label", e.target.value)} />
                 )}
               </Field>
               <Field label="Site link" {...linkNote(values.site_url)}>
@@ -385,7 +403,7 @@ export function EmailComposer({
 
           <Card>
             <CardContent className="pt-5">
-              <Field label="Sign-off name" note="BuildableLabs goes on the line below.">
+              <Field label={edition ? "Author" : "Sign-off name"} note={edition ? "Shown above the headline. The email signs off as The BuildableLabs Team." : "BuildableLabs goes on the line below."}>
                 {(field) => <Input {...field} maxLength={100} value={values.sign_off_name} onChange={(e) => set("sign_off_name", e.target.value)} />}
               </Field>
             </CardContent>
@@ -420,8 +438,8 @@ export function EmailComposer({
                 </div>
               </details>
               <GmailAccount sender={sender} result={gmailResult} onConnect={() => void connect()} />
-              <Field label="Send the test to" note={reviewer ? `Only this address gets the test. It has to go to ${reviewer} before the list.` : undefined}>
-                {(field) => <Input {...field} type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} />}
+              <Field label="Send the test to" note={`Put a comma between addresses, up to 5. Only they get the test.${reviewer ? ` It has to go to ${reviewer} before the list.` : ""}`}>
+                {(field) => <Input {...field} inputMode="email" autoComplete="off" value={testTo} onChange={(e) => setTestTo(e.target.value)} />}
               </Field>
               <Button type="button" variant="outline" onClick={sendTest} disabled={testing}>
                 {testing ? "Sending test…" : "Send test"}
@@ -473,7 +491,7 @@ export function EmailComposer({
               )}
             </Field>
           ) : null}
-          <EmailPreview content={values} firstName={firstName} unsubscribeUrl="https://buildablelabs.com/unsubscribe-preview" />
+          <EmailPreview contactEmail={reviewer} content={values} firstName={firstName} unsubscribeUrl="https://buildablelabs.com/unsubscribe-preview" />
         </div>
       </div>
 

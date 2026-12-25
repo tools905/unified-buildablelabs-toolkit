@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getMailer, newsletterCc, type DeliveryResult, type Mailer } from "@/lib/services/newsletter-gmail-mailer";
 import { getAppLink } from "@/lib/utils/app-url";
 import { isSimulatedDelivery } from "@/lib/utils/newsletter-delivery-mode";
+import { emailDesign } from "@/lib/utils/newsletter-email-designs";
 import { renderNewsletterEmail } from "@/lib/utils/newsletter-list-email-template";
 import type { NewsletterEmailContent } from "@/lib/validation/newsletter-email-schema";
 
@@ -121,6 +122,13 @@ export async function runNewsletterSend(
   }
 }
 
+// Replies go to the person in CC. A magazine-style email carries the magazine's name, still from the person's address.
+export function senderDetails(issue: Pick<NewsletterEmailContent, "design">) {
+  const replyTo = newsletterCc();
+  const fromName = emailDesign(issue.design).edition?.sender;
+  return { ...(replyTo ? { replyTo } : {}), ...(fromName ? { fromName } : {}) };
+}
+
 async function sendOne(
   admin: SupabaseClient<any>,
   mailer: Mailer,
@@ -129,13 +137,14 @@ async function sendOne(
   worker: string,
 ): Promise<DeliveryResult> {
   const urls = unsubscribeUrls(row.unsubscribe_token);
-  const email = renderNewsletterEmail(issue, { firstName: row.first_name, unsubscribeUrl: urls.page });
   const cc = newsletterCc();
+  const email = renderNewsletterEmail(issue, { firstName: row.first_name, unsubscribeUrl: urls.page, contactEmail: cc });
   const result = await mailer({
     to: row.email,
     // Someone who is on the list themselves gets one copy, not two.
     ...(cc && cc !== row.email.toLowerCase() ? { cc } : {}),
     ...email,
+    ...senderDetails(issue),
     oneClickUnsubscribeUrl: urls.oneClick,
     key: `newsletter-send/${row.id}`,
   });
