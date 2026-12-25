@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import type React from "react";
 import { HoverLink } from "@/components/dashboard/hover-link";
 import { usePathname } from "next/navigation";
@@ -30,19 +31,20 @@ type NavItem = {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   exact?: boolean;
+  adminOnly?: boolean;
 };
 
 // The Dashboard is the one place for every tool (it replaced the separate Tools catalog) and,
 // for admins, the workspace overview that used to be Admin Reports.
 const baseLinks: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/connected-apps", label: "Connected apps", icon: Plug, exact: true },
   // Settings → Downloads (the only section so far).
   { href: "/settings/downloads", label: "Settings", icon: Settings },
 ];
 
 // Only admins see these, and each page also turns non-admins away on the server.
 const adminLinks: NavItem[] = [
+  { href: "/connected-apps", label: "Connected apps", icon: Plug, exact: true },
   { href: "/team", label: "Team", icon: Users, exact: true },
   { href: "/team/logs", label: "Workspace Logs", icon: Activity },
   { href: "/tools/talent-bank", label: "Talent Bank", icon: UserSearch },
@@ -53,7 +55,7 @@ const toolNav: Array<{
   // The pages this section belongs to.
   match: string[];
   title: string;
-  items: Array<NavItem & { adminOnly?: boolean }>;
+  items: NavItem[];
 }> = [
   {
     match: ["/tools/peer-review"],
@@ -137,19 +139,32 @@ function isActive(pathname: string, item: NavItem) {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
+// Badge above restricted pages, including nested editors with no separate sidebar link.
+// Connected apps, Talent Bank and Event Intake already identify themselves in their headers.
+export function AdminPageNotice() {
+  const path = usePathname();
+  const restricted = adminLinks.some(item => isActive(path, item)) ||
+    toolNav.some(section => section.items.some(item => item.adminOnly && isActive(path, item))) ||
+    path.startsWith("/tools/linkedin-assessor/admin/") || path.startsWith("/tools/newsletter/send/");
+  if (!restricted || path === "/connected-apps" || path.startsWith("/tools/talent-bank") || path === "/tools/event-intake") return null;
+  return <AdminOnly className="mb-3" />;
+}
+
 function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
   const Icon = item.icon;
   const active = isActive(pathname, item);
+  const restricted = item.adminOnly || adminLinks.includes(item);
+  const label = restricted ? item.label + " · Admins only" : item.label;
 
   return (
     <HoverLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       // Collapsed to icons: the name shows on hover and is read out by screen readers.
-      title={collapsed ? item.label : undefined}
-      aria-label={collapsed ? item.label : undefined}
+      title={collapsed ? label : undefined}
+      aria-label={collapsed ? label : undefined}
       className={cn(
-        "flex min-h-10 items-center gap-3 rounded-md py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative flex min-h-10 items-center gap-2 rounded-md py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         collapsed ? "justify-center px-0" : "px-3",
         active
           ? "bg-primary text-primary-foreground"
@@ -158,6 +173,12 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
     >
       <Icon className="h-4 w-4 shrink-0" />
       {collapsed ? null : <span>{item.label}</span>}
+      {restricted && (
+        <AdminOnly compact={collapsed} className={cn(
+          collapsed ? "absolute right-0.5 top-0.5" : "ml-auto",
+          active && "border-white/30 bg-transparent text-white",
+        )} />
+      )}
     </HoverLink>
   );
 }

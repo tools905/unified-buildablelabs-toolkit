@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useState } from "react";
 import { MAX_ASSIGNEES, orderAssignees } from "@/lib/utils/content-board";
 import type { ContentMemberOption } from "@/components/content-board/types";
@@ -34,7 +35,7 @@ export function AssigneePicker({
 
   return (
     <fieldset>
-      <legend className="text-sm font-medium leading-none">Assign to (optional)</legend>
+      <legend className="text-sm font-medium leading-none">Assign to (optional) <AdminOnly /></legend>
       <input type="hidden" name="assigneesField" value="1" />
       {selected.map((id) => (
         <input key={id} type="hidden" name="assigneeIds" value={id} />

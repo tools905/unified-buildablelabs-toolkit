@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useRef, useState } from "react";
 import { Check, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -220,12 +221,13 @@ export function ReviewPoints({
         {canDelete ? (
           <button
             type="button"
-            aria-label="Delete this point"
+            aria-label={point.authorId === currentUserId ? "Delete this point" : "Delete this point · Admins only"}
             disabled={unsaved}
             onClick={() => removePoint(point)}
             className="p-1 text-muted-foreground transition-colors hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
+            {point.authorId !== currentUserId && <AdminOnly compact />}
           </button>
         ) : null}
       </li>

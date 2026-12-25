@@ -6,6 +6,7 @@ import type { NotificationType } from "@/lib/db/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type EmailInput = {
+  idempotencyKey?: string;
   to: string;
   subject: string;
   html: string;
@@ -89,7 +90,7 @@ export async function sendEmail(
       to: input.to,
       subject: input.subject,
       html: input.html,
-    });
+    }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
     if (result.error) {
       const message = result.error.message || "Unknown Resend error";
       await logEmail(supabase, input, "failed", null, message);

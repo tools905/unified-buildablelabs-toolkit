@@ -147,7 +147,7 @@ export function PencilReviews({
                     </a>
                     {canRemove ? (
                       <InlineConfirmButton
-                        label="Remove"
+                        label={review.createdBy === currentUserId ? "Remove" : "Remove · Admins only"}
                         question="Remove this review?"
                         confirmLabel="Yes, remove"
                         pendingLabel="Removing…"

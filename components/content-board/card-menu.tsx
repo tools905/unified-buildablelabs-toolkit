@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { ArchiveX, ArrowRight, Download, Eye, MoreVertical, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import {
   DropdownMenu,
@@ -69,7 +70,7 @@ export function CardMenu({
         {isAdmin ? (
           <DropdownMenuItem onSelect={onAssign}>
             <UserPlus />
-            Assign people…
+            Assign people… <AdminOnly className="ml-auto" />
           </DropdownMenuItem>
         ) : null}
         {idea.file_count > 0 ? (
@@ -90,7 +91,7 @@ export function CardMenu({
             {isAdmin ? (
               <DropdownMenuItem onSelect={onDeleteForGood} className="text-destructive focus:text-destructive">
                 <Trash2 />
-                Delete for good…
+                Delete for good… <AdminOnly className="ml-auto" />
               </DropdownMenuItem>
             ) : null}
           </>
@@ -112,6 +113,9 @@ export function CardMenu({
               <DropdownMenuItem key={column.status} onSelect={() => onMove(column.status)}>
                 <ArrowRight />
                 {column.label}
+                {isAdmin && !canMoveIdea({ from: idea.status, to: column.status, isAdmin: false, openReviewCount: idea.open_review_count, afterChanges: idea.after_changes }) && (
+                  <AdminOnly className="ml-auto" />
+                )}
               </DropdownMenuItem>
             ))}
           </>

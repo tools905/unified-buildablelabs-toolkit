@@ -1,11 +1,12 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useState, useTransition } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CONTENT_COLUMNS, assigneeLabel, type ContentIdeaWithRelations } from "@/components/content-board/types";
-import { nextStep, type AfterChanges } from "@/lib/utils/content-board";
+import { canMoveIdea, nextStep, type AfterChanges } from "@/lib/utils/content-board";
 import { markChangesDoneAction, restoreIdeaAction, setAfterChangesAction } from "@/components/content-board/board-actions";
 import { formatWhen } from "@/components/content-board/activity";
 import { cn } from "@/lib/utils/cn";
@@ -125,6 +126,7 @@ export function StageActions({
           <Button type="button" size="sm" disabled={pending} onClick={() => move(step.to)}>
             {step.to === "posted" ? <Check className="h-4 w-4" /> : null}
             {pending ? "Moving…" : step.label}
+            {isAdmin && !canMoveIdea({ from: idea.status, to: step.to, isAdmin: false, openReviewCount, afterChanges }) && <AdminOnly compact />}
           </Button>
         </div>
       ) : step?.kind === "changes_done" ? (
@@ -159,7 +161,7 @@ export function StageActions({
       {/* Admins, while an idea is in Ideas or Feedback: what happens once the team makes the changes. */}
       {isAdmin && (idea.status === "idea" || idea.status === "feedback") ? (
         <div className="space-y-1.5 border-t border-border pt-3">
-          <p className="text-xs font-semibold">Once the team has made the changes</p>
+          <p className="text-xs font-semibold">Once the team has made the changes <AdminOnly /></p>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Once the team has made the changes">
             {(
               [

@@ -1,3 +1,4 @@
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import Link from "next/link";
 import { Mail } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -124,7 +125,7 @@ export default async function NewsletterSendsPage() {
                 <TableCell className="text-right tabular-nums">{stats?.bounced ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{stats?.unsubscribed ?? "—"}</TableCell>
                 <TableCell>
-                  {admin && send.status === "scheduled" ? <CancelSendButton sendId={send.id} title={send.post_title} /> : null}
+                  {admin && send.status === "scheduled" ? <div className="flex items-center gap-2"><AdminOnly /><CancelSendButton sendId={send.id} title={send.post_title} /></div> : null}
                 </TableCell>
               </TableRow>
             ))}

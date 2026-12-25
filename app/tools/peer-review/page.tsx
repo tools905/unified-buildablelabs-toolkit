@@ -1,3 +1,4 @@
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import Link from "next/link";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export default async function PeerReviewToolPage() {
         </div>
         {admin ? (
           <Button asChild className="w-full sm:w-auto">
-            <Link href="/tools/peer-review/admin/new">New project</Link>
+            <Link href="/tools/peer-review/admin/new">New project <AdminOnly compact /></Link>
           </Button>
         ) : null}
       </div>
@@ -69,7 +70,7 @@ export default async function PeerReviewToolPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>{admin ? "Recent projects" : "Next step"}</CardTitle>
+            <CardTitle>{admin ? <>Recent projects <AdminOnly /></> : "Next step"}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {admin

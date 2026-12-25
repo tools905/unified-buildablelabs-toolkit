@@ -94,3 +94,20 @@ Log in, confirm `/teams/tools` lists all modules, and each new module loads:
   each migration file ends with a commented-out reverse SQL block as a
   reference; run it manually against Supabase if a migration needs undoing
 - Compromised secret: rotate immediately per `docs/SECRET_ROTATION.md`
+
+## Connected apps and Product Pass
+
+Apply the Product Pass migration and import the private inventory into the
+intended workspace separately. Keep the import outside the repository. Only
+slugs present in `lib/product-pass/catalog.ts` are supported. Keep partial
+deadlines in `redeem_month` (YYYY-MM), with `redeem_by` null. Confirm admin
+access, the workspace ID and the import count before enabling delivery.
+
+The migration registers `toolkit-product-pass` through the existing Vault
+helper. Verify the application URL includes the base path. The POST handler
+requires the cron bearer secret. It checks at 09:00 and 10:00 IST, using
+stable bell IDs, one mail receipt per workspace per day and a Resend
+idempotency key. Email goes only to Aditi while her account is an active
+workspace admin. The reminder window includes five days before a deadline
+and the deadline itself. Verify notification logs after delivery. This tracker
+uses manually maintained dates and does not change provider subscriptions.

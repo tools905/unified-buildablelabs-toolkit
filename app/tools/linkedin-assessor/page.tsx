@@ -1,3 +1,4 @@
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import Link from "next/link";
 import { formatISTDate } from "@/lib/utils/dates";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -30,7 +31,7 @@ export default async function LinkedInAssessorPage() {
           <h1 className="text-3xl font-semibold">LinkedIn Assessor</h1>
           <p className="text-muted-foreground">Manual LinkedIn post scoring, private coaching, and consistency tracking.</p>
         </div>
-        {admin ? <Button asChild><Link href="/tools/linkedin-assessor/admin">Manage assessor</Link></Button> : null}
+        {admin ? <Button asChild><Link href="/tools/linkedin-assessor/admin">Manage assessor <AdminOnly compact /></Link></Button> : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -41,7 +42,7 @@ export default async function LinkedInAssessorPage() {
 
       <div className="mt-6"><LinkedInScoreOverview stats={data.stats} /></div>
       <Card className="mt-6">
-        <CardHeader><CardTitle>{admin ? "Team performance" : "My LinkedIn insights"}</CardTitle><CardDescription>Posts submitted and average post score per member.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{admin ? <>Team performance <AdminOnly /></> : "My LinkedIn insights"}</CardTitle><CardDescription>Posts submitted and average post score per member.</CardDescription></CardHeader>
         <CardContent><LinkedInMemberTable stats={data.stats} linkMembers={admin} /></CardContent>
       </Card>
 

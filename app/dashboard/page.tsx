@@ -1,3 +1,4 @@
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -47,7 +48,8 @@ function ToolCardBody({ tool }: { tool: ToolkitTool }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="truncate font-semibold">{tool.name}</h3>
+          <h3 className="min-w-0 font-semibold">{tool.name}</h3>
+          {tool.adminOnly && <AdminOnly className="ml-auto" />}
           {tool.enabled ? (
             <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
           ) : (
@@ -111,7 +113,7 @@ export default async function DashboardPage() {
   const stats = admin ? await loadAdminStats(supabase, workspace.id) : null;
   const companyTools = tools.filter((tool) => tool.group === "company" && (admin || !tool.adminOnly));
   // Newsletter now lives inside Content Board (its sidebar, below Calendar), so it has no card of its own.
-  const contentTools = tools.filter((tool) => tool.group === "content" && tool.slug !== "newsletter");
+  const contentTools = tools.filter((tool) => tool.group === "content" && tool.slug !== "newsletter" && (admin || !tool.adminOnly));
 
   return (
     <>
@@ -123,7 +125,7 @@ export default async function DashboardPage() {
       />
 
       {stats ? (
-        <CollapsibleSection title="Workspace overview">
+        <CollapsibleSection title="Workspace overview" adminOnly>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <StatCard title="Members" value={stats.members} />
             <StatCard title="Active tools" value={tools.filter((tool) => tool.enabled).length} />

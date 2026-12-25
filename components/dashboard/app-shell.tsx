@@ -1,3 +1,4 @@
+import { AdminPageNotice } from "@/components/dashboard/sidebar-nav";
 import { HoverLink } from "@/components/dashboard/hover-link";
 import { Badge } from "@/components/ui/badge";
 import { cookies } from "next/headers";
@@ -63,6 +64,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto w-full max-w-7xl">
             {/* Today's greeting, in the same spot on every page. */}
             {greeting ? <TodayBar greeting={greeting} date={todayLabel()} unreadCount={unreadCount} /> : null}
+            {admin && <AdminPageNotice />}
             {children}
           </div>
         </main>

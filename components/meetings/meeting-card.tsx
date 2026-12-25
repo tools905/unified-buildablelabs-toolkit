@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -86,7 +87,7 @@ export function MeetingCard({
           )}
           {admin && meeting.tickets_extracted_at ? (
             <span className="text-xs text-muted-foreground">
-              {meeting.extracted_tickets_count} ticket(s) extracted
+              {meeting.extracted_tickets_count} ticket(s) extracted <AdminOnly />
             </span>
           ) : null}
         </CardContent>
@@ -157,13 +158,13 @@ export function MeetingCard({
               {admin ? (
                 meeting.tickets_extracted_at ? (
                   <span className="text-sm text-muted-foreground">
-                    {meeting.extracted_tickets_count} ticket(s) extracted
+                    {meeting.extracted_tickets_count} ticket(s) extracted <AdminOnly />
                   </span>
                 ) : (
                   <form action={extractTicketsAction}>
                     <input type="hidden" name="meetingId" value={meeting.id} />
                     <Button type="submit" size="sm" variant="outline">
-                      Extract tickets
+                      Extract tickets <AdminOnly />
                     </Button>
                   </form>
                 )

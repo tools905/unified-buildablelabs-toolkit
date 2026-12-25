@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, Mail, Search, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -176,10 +177,11 @@ export function NewsletterPostsList({
                 <Link
                   href={`/tools/newsletter/send/${post.id}`}
                   aria-label={`Email ${post.title || "this post"} to subscribers`}
-                  title="Email to subscribers"
-                  className="grid h-9 w-9 shrink-0 place-items-center text-quiet transition-colors hover:bg-muted hover:text-foreground focus-visible:text-foreground"
+                  title="Email to subscribers · Admins only"
+                  className="relative grid h-9 w-9 shrink-0 place-items-center text-quiet transition-colors hover:bg-muted hover:text-foreground focus-visible:text-foreground"
                 >
                   <Mail className="h-4 w-4" />
+                  <AdminOnly compact className="absolute right-0 top-0 text-chrome" />
                 </Link>
               ) : null}
               {post.created_by === currentUserId ? (

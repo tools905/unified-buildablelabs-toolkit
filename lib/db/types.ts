@@ -1,3 +1,5 @@
+import type { PassRecord } from "@/lib/product-pass/model";
+
 export type WorkspaceRole = "admin" | "member";
 export type ProjectStatus = "draft" | "active" | "completed" | "archived";
 export type ReviewCadence = "weekly" | "biweekly" | "final_only" | "custom";
@@ -27,6 +29,7 @@ export type NotificationType =
   | "content_idea_over_limit"
   | "content_idea_discarded"
   | "content_idea_restored"
+  | "product_pass"
   | "talent_application";
 export type TicketStatus = "backlog" | "assigned" | "in_progress" | "in_review" | "done";
 export type TicketReviewStatus = "pending_review" | "verified" | "disputed";
@@ -40,6 +43,16 @@ type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 export type Database = {
   public: {
     Tables: {
+      product_pass_apps: {
+        Row: PassRecord & { workspace_id: string };
+        Insert: Omit<PassRecord, "updated_at"> & { workspace_id: string };
+        Update: Partial<Omit<PassRecord, "updated_at" | "slug">>;
+      };
+      product_pass_mail: {
+        Row: { workspace_id: string; sent_on: string };
+        Insert: { workspace_id: string; sent_on: string };
+        Update: never;
+      };
       workspaces: {
         Row: {
           id: string;

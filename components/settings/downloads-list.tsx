@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -169,7 +170,7 @@ export function DownloadsList({ downloads, currentUserId, isAdmin }: { downloads
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3.5 sm:flex-nowrap">
                         <FileGlyph kind={item.kind} faded={!available} />
                         <div className="min-w-0 flex-1">
-                          <p className={cn("truncate font-medium", !available && "text-muted-foreground")}>{item.name}</p>
+                          <p className={cn("truncate font-medium", !available && "text-muted-foreground")}>{item.name} {isAdmin && item.kind === "talent_xlsx" && <AdminOnly />}</p>
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">{summary(item)}</p>
                           <p className="mt-1 text-xs text-chrome">
                             {who} · {time(item.created_at)}
@@ -210,13 +211,13 @@ export function DownloadsList({ downloads, currentUserId, isAdmin }: { downloads
                                   <RotateCcw className="h-3.5 w-3.5" />
                                   Make again
                                 </Button>
-                              ) : item.kind === "talent_xlsx" ? (
+                              ) : isAdmin && item.kind === "talent_xlsx" ? (
                                 <Button asChild size="sm" variant="outline">
-                                  <Link href="/tools/talent-bank">Export again</Link>
+                                  <Link href="/tools/talent-bank">Export again <AdminOnly compact /></Link>
                                 </Button>
-                              ) : item.kind === "tickets_csv" ? (
+                              ) : isAdmin && item.kind === "tickets_csv" ? (
                                 <Button asChild size="sm" variant="outline">
-                                  <Link href="/tools/tickets/admin">Export again</Link>
+                                  <Link href="/tools/tickets/admin">Export again <AdminOnly compact /></Link>
                                 </Button>
                               ) : null}
                               {canDelete ? (
@@ -225,10 +226,11 @@ export function DownloadsList({ downloads, currentUserId, isAdmin }: { downloads
                                   size="icon"
                                   variant="ghost"
                                   aria-label={`Delete ${item.name}`}
-                                  title="Delete for good"
+                                  title={item.created_by === currentUserId ? "Delete for good" : "Delete for good · Admins only"}
                                   onClick={() => setConfirming(item.id)}
                                 >
                                   <Trash2 className="h-4 w-4" />
+                                  {item.created_by !== currentUserId && <AdminOnly compact />}
                                 </Button>
                               ) : null}
                             </>

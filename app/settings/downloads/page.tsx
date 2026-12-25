@@ -1,3 +1,4 @@
+import { PersonalGrants } from "@/app/connected-apps/personal-grants";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { DownloadsList } from "@/components/settings/downloads-list";
 import { requireUser } from "@/lib/auth/require-user";
@@ -19,6 +20,12 @@ export default async function DownloadsPage() {
         description={`Everything the team has exported, newest first. Each file can be downloaded again for ${KEEP_DOWNLOADS_DAYS} days.`}
       />
       <DownloadsList downloads={downloads} currentUserId={user.id} isAdmin={admin} />
+      {!admin && (
+        <details className="mt-8 border-t border-border py-5">
+          <summary className="mb-3 cursor-pointer font-semibold">Personal app permissions</summary>
+          <PersonalGrants />
+        </details>
+      )}
     </>
   );
 }

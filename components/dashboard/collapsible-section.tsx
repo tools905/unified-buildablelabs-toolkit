@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -7,11 +8,13 @@ import { cn } from "@/lib/utils/cn";
 export function CollapsibleSection({
   title,
   count,
+  adminOnly = false,
   defaultOpen = true,
   children,
 }: {
   title: string;
   count?: number;
+  adminOnly?: boolean;
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
@@ -27,6 +30,7 @@ export function CollapsibleSection({
       >
         <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", !open && "-rotate-90")} />
         <span>{title}</span>
+        {adminOnly && <AdminOnly />}
         {typeof count === "number" ? (
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium normal-case tracking-normal text-muted-foreground">
             {count}

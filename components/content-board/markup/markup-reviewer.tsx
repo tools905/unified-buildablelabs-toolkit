@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -1025,7 +1026,7 @@ export function MarkupReviewer(
             </label>
             {props.mode === "draw" && props.afterChanges ? (
               <fieldset className="mt-3">
-                <legend className="text-xs text-white/70">Once the team has made the changes</legend>
+                <legend className="text-xs text-white/70">Once the team has made the changes <AdminOnly /></legend>
                 <div className="mt-1 grid gap-1.5 sm:grid-cols-2">
                   {(
                     [

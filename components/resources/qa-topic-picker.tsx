@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -64,7 +65,7 @@ export function QaTopicPicker({
             ? "No topics yet — add one below to let the team start a Q&A session."
             : "No topics yet — ask a workspace admin to add one."}
         </p>
-        {isAdmin ? <CreateRoadmapDialog /> : null}
+        {isAdmin ? <div className="inline-flex items-center gap-2"><AdminOnly /><CreateRoadmapDialog /></div> : null}
       </div>
     );
   }
@@ -73,7 +74,7 @@ export function QaTopicPicker({
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Pick a topic to start a 6-question adaptive Q&amp;A session.</p>
-        {isAdmin ? <CreateRoadmapDialog /> : null}
+        {isAdmin ? <div className="inline-flex items-center gap-2"><AdminOnly /><CreateRoadmapDialog /></div> : null}
       </div>
       {error ? <p className="mb-4 text-sm text-destructive">{error}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

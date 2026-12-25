@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminOnly } from "@/components/dashboard/admin-only";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import { cn } from "@/lib/utils/cn";
 type Notification = {
   id: string;
   title: string;
+  pass_workspace_id?: string | null;
   message: string;
   read_at: string | null;
   created_at: string;
@@ -127,7 +130,7 @@ export function NotificationList({ notifications, range }: { notifications: Noti
                 className={cn("min-w-0 flex-1 text-left", item.read_at && "opacity-60")}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{item.title}</span>
+                  <span className="font-medium">{item.title} {item.pass_workspace_id && <AdminOnly />}</span>
                   {!item.read_at ? <span className="h-2 w-2 shrink-0 rounded-full bg-primary" /> : null}
                 </div>
                 <div className="mt-1 text-muted-foreground">{item.message}</div>
@@ -135,6 +138,9 @@ export function NotificationList({ notifications, range }: { notifications: Noti
                   {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
                 </div>
               </button>
+              {!selecting && item.pass_workspace_id ? (
+                <Link className="shrink-0 text-accent underline" href="/connected-apps">Review apps</Link>
+              ) : null}
             </div>
           ))
         )}

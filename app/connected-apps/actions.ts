@@ -17,5 +17,6 @@ export async function disconnectAppAction(clientId: string): Promise<DisconnectS
   if (error) return { error: "Could not disconnect this app. Please try again." };
 
   revalidatePath("/connected-apps");
+  revalidatePath("/settings/downloads");
   return { error: null };
 }
