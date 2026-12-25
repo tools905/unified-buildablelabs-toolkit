@@ -73,7 +73,7 @@ Linear integration (`022_linear_integration.sql`) — link-only:
 
 Newsletter emails (`20261225060000_newsletter_list_emails.sql`), see `docs/NEWSLETTER_EMAILS.md`:
 - `newsletter_contacts`, `newsletter_lists`, `newsletter_list_contacts`, `newsletter_unsubscribes`
-- `newsletter_emails` (an issue) and `newsletter_email_sends` (one row per issue and person: queue and record)
+- `newsletter_emails` (an issue; its `design` comes from `20261225120000_newsletter_email_designs.sql`) and `newsletter_email_sends` (one row per issue and person: queue and record)
 - `newsletter_senders` (the Gmail account each person sends from; server only)
 
 ## Services (`lib/services`)

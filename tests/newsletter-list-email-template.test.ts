@@ -13,6 +13,7 @@ const content: NewsletterEmailContent = {
   substack_url: "",
   reading_items: [{ description: "On queues", url: "https://example.com/queues" }],
   sign_off_name: "Ananya",
+  design: "classic",
 };
 const unsubscribeUrl = "https://app.example.com/teams/unsubscribe/abc";
 const render = (firstName = "Asha", change: Partial<NewsletterEmailContent> = {}) =>
@@ -52,7 +53,7 @@ describe("renderNewsletterEmail", () => {
 
   it("escapes what people type and what the sheet contains", () => {
     const { html } = render('<img src=x onerror="a()">');
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;busy&gt;");
     expect(html).toContain("Shipping Small &amp; Often");
   });
@@ -75,6 +76,25 @@ describe("renderNewsletterEmail", () => {
 
   it("never lets an unsafe link through", () => {
     expect(render("A", { site_url: "javascript:alert(1)" }).html).not.toContain("javascript:");
+  });
+
+  it("shows the logo, and says the name when pictures are blocked", () => {
+    const { html } = render();
+    expect(html).toContain("/teams/email/logo.png");
+    expect(html).toContain(">BuildableLabs</span>");
+    expect(html).not.toContain("-banner");
+  });
+
+  it("dresses the email for the festival, with a still picture for people who asked for less motion", () => {
+    const { html, text } = render("Asha", { design: "christmas" });
+    expect(html).toContain("/teams/email/christmas-banner.gif");
+    expect(html).toMatch(/prefers-reduced-motion: reduce\)" srcset="[^"]*christmas-banner\.png"/);
+    expect(html).toContain('alt="Merry Christmas from all of us at BuildableLabs"');
+    expect(text).toBe(render("Asha").text);
+  });
+
+  it("falls back to Classic for a design it doesn't know", () => {
+    expect(render("Asha", { design: "gone" as never }).html).toBe(render("Asha").html);
   });
 
   it("keeps the subject on one line", () => {

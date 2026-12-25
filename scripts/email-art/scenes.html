@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!-- The pictures in newsletter emails. draw(scene, t) paints one moment, t from 0 to 1, and the last moment runs
+     into the first so the animation loops. build.mjs turns this into the files in public/email. -->
+<html lang="en"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style></head>
+<body><svg id="s" xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480"></svg>
+<script>
+const TAU = Math.PI * 2, W = 1200, H = 480;
+// Always the same "random" numbers, so every frame agrees on where things are.
+function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+const serif = "Baskerville, 'Libre Baskerville', Georgia, serif", sans = "'Avenir Next', 'Segoe UI', Helvetica, Arial, sans-serif";
+
+function pine(x, y, s, dark, light) {
+  let out = `<rect x="${x - 7 * s}" y="${y - 6 * s}" width="${14 * s}" height="${26 * s}" fill="#5b3a29"/>`;
+  [[62, 0, 70], [50, 44, 64], [36, 84, 56]].forEach(([w, up, h]) => {
+    const top = y - (up + h) * s, base = y - up * s;
+    out += `<path d="M${x} ${top}L${x + w * s} ${base}L${x - w * s} ${base}Z" fill="${dark}"/><path d="M${x} ${top}L${x} ${base}L${x - w * s} ${base}Z" fill="${light}"/>`;
+    out += `<path d="M${x} ${top}l${w * 0.42 * s} ${h * 0.42 * s}q${-8 * s} ${8 * s} ${-14 * s} 0q${-10 * s} ${12 * s} ${-18 * s} 0q${-10 * s} ${10 * s} ${(-w * 0.84 + 32) * s} 0Z" fill="#fff"/>`;
+  });
+  return out;
+}
+
+function reindeer(x, y, s, bob) {
+  const c = "#8a5a3b", d = "#6d452c";
+  return `<g transform="translate(${x} ${y + bob}) scale(${s})">
+    <g stroke="${d}" stroke-width="9" stroke-linecap="round"><path d="M-34 24L-40 74M-20 28L-18 74M30 28L28 74M44 22L52 72"/></g>
+    <path d="M52 -8q20 -10 16 8" fill="#fff" stroke="${c}" stroke-width="6"/>
+    <ellipse cx="6" cy="6" rx="52" ry="28" fill="${c}"/><path d="M-22 6L-52 -52L-28 -62L10 -14Z" fill="${c}"/>
+    <g fill="none" stroke="#caa06f" stroke-width="6" stroke-linecap="round"><path d="M-40 -78C-34 -104 -46 -118 -58 -126M-38 -98L-22 -112M-42 -110L-34 -128M-50 -78C-58 -98 -72 -104 -82 -106M-59 -96L-62 -114"/></g>
+    <ellipse cx="-56" cy="-62" rx="28" ry="19" transform="rotate(-14 -56 -62)" fill="${c}"/><path d="M-34 -74q16 -12 20 2q-10 8 -20 -2Z" fill="${d}"/>
+    <circle cx="-58" cy="-69" r="4.5" fill="#1d1410"/><circle cx="-84" cy="-56" r="9" fill="#e53935"/><circle cx="-87" cy="-59" r="2.6" fill="#ffb4ae"/>
+    <path d="M-40 -40L-14 -22" stroke="#d32f2f" stroke-width="10"/><circle cx="-28" cy="-24" r="6" fill="#f2c14e"/></g>`;
+}
+
+function santa(x, y, s, wave) {
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    <path d="M44 -20C30 -120 62 -150 96 -150S168 -108 150 -16Z" fill="#7a4b2a"/><path d="M78 -148q18 -26 38 0" fill="none" stroke="#f2c14e" stroke-width="9"/>
+    <rect x="118" y="-66" width="46" height="46" fill="#2e7d5b"/><path d="M141 -66V-20M118 -43H164" stroke="#fff" stroke-width="7"/>
+    <g transform="rotate(${wave} -26 -74)"><path d="M-26 -74L-66 -128" stroke="#c62828" stroke-width="28" stroke-linecap="round"/><path d="M-58 -118L-71 -135" stroke="#fff" stroke-width="30"/><circle cx="-80" cy="-147" r="15" fill="#1f5c45"/></g>
+    <path d="M-56 0C-60 -72 -34 -98 0 -98S60 -72 56 0Z" fill="#c62828"/><rect x="-57" y="-34" width="114" height="15" fill="#241a17"/><rect x="-14" y="-38" width="28" height="23" rx="3" fill="#f2c14e"/><rect x="-6" y="-32" width="12" height="11" fill="#241a17"/>
+    <circle cx="0" cy="-122" r="33" fill="#f3c3a2"/>
+    <path d="M-36 -122C-46 -70 -20 -52 0 -48C20 -52 46 -70 36 -122C26 -104 14 -108 0 -108S-26 -104 -36 -122Z" fill="#fff"/>
+    <path d="M-20 -105C-12 -114 -4 -112 0 -107C4 -112 12 -114 20 -105C12 -97 4 -99 0 -103C-4 -99 -12 -97 -20 -105Z" fill="#e8edf5"/><circle cx="0" cy="-114" r="6.5" fill="#e79a78"/>
+    <circle cx="-13" cy="-125" r="3.8" fill="#241a17"/><circle cx="13" cy="-125" r="3.8" fill="#241a17"/>
+    <path d="M-36 -138C-26 -188 24 -198 58 -160L52 -148C38 -160 34 -152 36 -138Z" fill="#c62828"/><rect x="-42" y="-148" width="84" height="19" rx="9.5" fill="#fff"/><circle cx="58" cy="-150" r="12" fill="#fff"/>
+    <path d="M-96 -52C-134 -58 -132 -4 -96 26H136C172 26 188 -44 176 -92C172 -110 148 -106 150 -88C152 -58 140 -34 116 -34H-60C-74 -34 -78 -48 -96 -52Z" fill="#a51d1d"/>
+    <path d="M-60 -34H116C140 -34 152 -58 150 -88" fill="none" stroke="#f2c14e" stroke-width="8"/>
+    <path d="M-60 26V54M20 26V54M104 26V54" stroke="#d9a63a" stroke-width="8"/><path d="M-148 28C-160 54 -138 56 -120 56H150C172 56 180 46 176 34" fill="none" stroke="#f2c14e" stroke-width="10" stroke-linecap="round"/></g>`;
+}
+
+function greeting(top, bottom, color, soft) {
+  return `<text x="64" y="156" font-family="${serif}" font-size="92" font-style="italic" font-weight="600" fill="${color}">${top}</text>
+    <text x="68" y="212" font-family="${sans}" font-size="34" font-weight="500" fill="${soft}">${bottom}</text>`;
+}
+
+function snow(t, count) {
+  const r = rng(7); let out = "";
+  for (let i = 0; i < count; i++) {
+    const near = r(), size = 2.5 + near * 5, span = H + 40, x0 = r() * W, y0 = r() * span, phase = r() * TAU;
+    // Whole trips per loop, so the last frame meets the first.
+    const y = ((y0 + t * span * (near > 0.72 ? 2 : 1)) % span) - 20, x = x0 + Math.sin(t * TAU + phase) * (8 + near * 14);
+    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size.toFixed(1)}" fill="${near > 0.4 ? "#fff" : "#c9d8ec"}"/>`;
+  }
+  return out;
+}
+
+const SCENES = {
+  christmas(t) {
+    const r = rng(21); let stars = "";
+    for (let i = 0; i < 34; i++) stars += `<circle cx="${(r() * W).toFixed(0)}" cy="${(r() * 230).toFixed(0)}" r="${(1.2 + r() * 1.6).toFixed(1)}" fill="#9fb6d6"/>`;
+    return `<rect width="${W}" height="${H}" fill="#12294a"/>${stars}
+      <circle cx="1040" cy="104" r="62" fill="#fbeec2"/><circle cx="1022" cy="90" r="10" fill="#efdca2"/><circle cx="1056" cy="122" r="14" fill="#efdca2"/>
+      <path d="M0 356C180 286 330 330 520 344S900 268 1200 330V480H0Z" fill="#234a77"/>
+      ${pine(92, 402, 0.8, "#14503f", "#1c6a53")}${pine(186, 414, 1.02, "#114636", "#195e49")}${pine(296, 408, 0.66, "#14503f", "#1c6a53")}${pine(1140, 392, 1.1, "#114636", "#195e49")}
+      <path d="M0 398C200 356 420 420 640 402S1010 372 1200 396V480H0Z" fill="#dfe9f6"/>
+      ${reindeer(610, 340, 0.84, Math.sin(t * TAU * 2) * 2.5)}<path d="M584 322C660 344 720 338 782 338" fill="none" stroke="#d9a63a" stroke-width="4"/>
+      ${santa(880, 362, 0.94, Math.sin(t * TAU * 2) * 9)}
+      <path d="M0 436C220 404 470 452 700 438S1040 418 1200 436V480H0Z" fill="#fff"/>
+      ${snow(t, 78)}${greeting("Merry Christmas", "from all of us at BuildableLabs", "#ffffff", "#d5e2f3")}`;
+  },
+  "new-year"(t) {
+    const gold = "#f4c95d", r = rng(33); let stars = "", city = "", confetti = "", fire = "";
+    for (let i = 0; i < 40; i++) stars += `<circle cx="${(r() * W).toFixed(0)}" cy="${(r() * 300).toFixed(0)}" r="${(1 + r() * 1.5).toFixed(1)}" fill="#7f8fc4"/>`;
+    // Each burst opens and fades, a third of a loop apart, so there is always one fully open: also in the first frame.
+    [[905, 126, 108, gold, 0.5], [1092, 214, 80, "#ff8a7a", 0.16], [560, 300, 56, "#8fd3ff", 0.83], [792, 286, 58, "#ffffff", 0.33]].forEach(([x, y, size, color, offset]) => {
+      const p = (t + offset) % 1, open = 1 - Math.pow(1 - Math.min(1, p / 0.7), 3), fade = p < 0.45 ? 1 : Math.max(0, 1 - (p - 0.45) / 0.5);
+      if (fade <= 0.05) return;
+      for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 16 - ring * 6; k++) {
+        const a = (k / (16 - ring * 6)) * TAU + ring * 0.3, far = size * open * (ring ? 0.55 : 1), near = far * 0.62, fall = p * 16;
+        fire += `<path d="M${(x + Math.cos(a) * near).toFixed(1)} ${(y + Math.sin(a) * near + fall).toFixed(1)}L${(x + Math.cos(a) * far).toFixed(1)} ${(y + Math.sin(a) * far + fall).toFixed(1)}" stroke="${color}" stroke-width="${(5.5 * fade).toFixed(1)}" stroke-linecap="round"/>`;
+      }
+    });
+    const c = rng(5); let x = 0;
+    while (x < W) {
+      const w = 48 + c() * 62, h = 46 + c() * 84; city += `<rect x="${x.toFixed(0)}" y="${(H - h).toFixed(0)}" width="${(w + 1).toFixed(0)}" height="${h.toFixed(0)}" fill="${c() > 0.5 ? "#070d26" : "#0b1332"}"/>`;
+      for (let wy = H - h + 14; wy < H - 14; wy += 20) for (let wx = x + 10; wx < x + w - 12; wx += 17) if (c() > 0.55) city += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="7" height="9" fill="${c() > 0.3 ? "#f4c95d" : "#c98f3a"}"/>`;
+      x += w;
+    }
+    const f = rng(11), colors = [gold, "#ff8a7a", "#8fd3ff", "#ffffff"];
+    for (let i = 0; i < 44; i++) {
+      const span = H + 40, y = ((f() * span + t * span) % span) - 20, px = f() * W + Math.sin(t * TAU + f() * TAU) * 14, turn = f() * 360 + t * 360;
+      confetti += `<rect x="-6" y="-3.5" width="12" height="7" fill="${colors[i % 4]}" transform="translate(${px.toFixed(1)} ${y.toFixed(1)}) rotate(${turn.toFixed(0)})"/>`;
+    }
+    return `<rect width="${W}" height="${H}" fill="#101a45"/>${stars}${fire}${city}${confetti}${greeting("Happy New Year", "from all of us at BuildableLabs", gold, "#dfe5ff")}`;
+  },
+};
+// Where the white email meets its coloured footer. Still pictures.
+SCENES["christmas-footer"] = () => {
+  const r = rng(9); let trees = "";
+  for (let i = 0; i < 15; i++) trees += pine(30 + i * 82 + r() * 26, 104, 0.34 + r() * 0.24, "#14503f", "#1c6a53");
+  return `<rect width="${W}" height="120" fill="#fff"/>${trees}<path d="M0 100C260 84 520 112 760 98S1060 88 1200 100V120H0Z" fill="#14503f"/>`;
+};
+SCENES["new-year-footer"] = () => {
+  const c = rng(17); let out = `<rect width="${W}" height="120" fill="#fff"/>`;
+  for (let x = 0; x < W; ) {
+    const w = 44 + c() * 58, h = 28 + c() * 74; out += `<rect x="${x.toFixed(0)}" y="${(120 - h).toFixed(0)}" width="${(w + 1).toFixed(0)}" height="${h.toFixed(0)}" fill="#101a45"/>`;
+    for (let wy = 120 - h + 12; wy < 106; wy += 20) for (let wx = x + 9; wx < x + w - 12; wx += 17) if (c() > 0.5) out += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="7" height="9" fill="#f4c95d"/>`;
+    x += w;
+  }
+  return out;
+};
+function draw(scene, t) { document.getElementById("s").innerHTML = SCENES[scene](t); }
+</script></body></html>

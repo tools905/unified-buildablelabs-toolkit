@@ -9,6 +9,7 @@ import { senderFor } from "@/lib/services/newsletter-gmail-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatISTDate } from "@/lib/utils/dates";
 import { isSimulatedDelivery } from "@/lib/utils/newsletter-delivery-mode";
+import { designInSeason } from "@/lib/utils/newsletter-email-designs";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 
@@ -59,6 +60,7 @@ export default async function NewsletterEmailPage({
         sender={sender?.email ?? null}
         gmailResult={gmail}
         earlierSend={earlier ? { list: earlier.list_name, when: formatISTDate(earlier.started_at) } : null}
+        inSeason={designInSeason(new Date())}
         canDelete={email.created_by === user.id}
         simulated={isSimulatedDelivery()}
       />

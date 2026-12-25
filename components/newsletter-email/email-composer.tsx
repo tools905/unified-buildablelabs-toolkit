@@ -31,6 +31,7 @@ import {
   type NewsletterEmailContent,
   type ReadingItem,
 } from "@/lib/validation/newsletter-email-schema";
+import { EMAIL_DESIGNS, emailDesign, emailDesigns, type EmailDesignId } from "@/lib/utils/newsletter-email-designs";
 
 type Values = NewsletterEmailContent & { list_id: string | null };
 
@@ -50,6 +51,7 @@ function editable(email: NewsletterEmail): Values {
     substack_url: email.substack_url,
     reading_items: email.reading_items,
     sign_off_name: email.sign_off_name,
+    design: email.design,
   };
 }
 
@@ -62,6 +64,7 @@ export function EmailComposer({
   sender,
   gmailResult,
   earlierSend,
+  inSeason,
   canDelete,
   simulated,
 }: {
@@ -76,6 +79,8 @@ export function EmailComposer({
   gmailResult?: string;
   // When this blog post was already emailed: to which list, and when.
   earlierSend: { list: string; when: string } | null;
+  // The design whose festival it is, suggested when another one is chosen.
+  inSeason: EmailDesignId | null;
   canDelete: boolean;
   simulated: boolean;
 }) {
@@ -158,6 +163,14 @@ export function EmailComposer({
     setSendError(null);
   }
 
+  function fillGreeting() {
+    const { greeting } = emailDesign(values.design);
+    if (!greeting) return;
+    setValues((current) => ({ ...current, ...greeting }));
+    setTestResult(null);
+    setSendError(null);
+  }
+
   function setReading(index: number, change: Partial<ReadingItem>) {
     set("reading_items", values.reading_items.map((item, i) => (i === index ? { ...item, ...change } : item)));
   }
@@ -222,6 +235,9 @@ export function EmailComposer({
     });
   }
 
+  const { label: designLabel, greeting } = emailDesign(values.design);
+  const greetingUsed =
+    !greeting || (values.subject === greeting.subject && values.preview_text === greeting.preview_text && values.intro === greeting.intro);
   const whyNotSend = problems[0] ?? (!list ? "Choose a list." : !tested ? reviewer ? `Send ${reviewer} a test of this version first.` : "Send yourself a test of this version first." : null);
   const linkNote = (url: string) =>
     url.trim() && !isWebUrl(url) ? { note: "Use the full address, starting with https://", noteTone: "error" as const } : {};
@@ -248,6 +264,33 @@ export function EmailComposer({
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="min-w-0 space-y-6">
+          <Card>
+            <CardContent className="space-y-4 pt-5">
+              <Field
+                label="Design"
+                note={inSeason && inSeason !== values.design ? `It's the season for the ${emailDesigns[inSeason].label} design.` : undefined}
+              >
+                {(field) => (
+                  <Select {...field} value={values.design} onChange={(e) => set("design", e.target.value as EmailDesignId)}>
+                    {EMAIL_DESIGNS.map((id) => (
+                      <option key={id} value={id}>
+                        {emailDesigns[id].label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              {greeting && !greetingUsed ? (
+                <div className="space-y-2">
+                  <Button type="button" variant="outline" onClick={fillGreeting}>
+                    Use the {designLabel} greeting
+                  </Button>
+                  <p className="text-xs text-muted-foreground">Replaces the subject line, preview text and personal intro below.</p>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardContent className="space-y-6 pt-5">
               <Field

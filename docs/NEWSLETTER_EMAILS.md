@@ -15,6 +15,19 @@ again fills in any that are still blank in the draft.
 This is separate from the envelope icon, which emails a post to people who signed up on the website
 (`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 20261225060000).
 
+## Designs
+
+The Design box in the editor offers Classic, Christmas and New Year (`lib/utils/newsletter-email-designs.ts`). In season
+the page suggests one, but never picks it. "Use the … greeting" replaces the subject, preview text and intro, only when
+pressed. Changing the design counts as an edit, so the test has to be sent again.
+
+The moving banner is a GIF, because mail apps don't reliably run website animation. Its first frame is complete, for apps that
+don't play GIFs, and people who asked for less motion get a still picture where their app supports it.
+
+The pictures are in `public/email` and load from the live site. **Never rename or delete one**: emails already sent
+still use it. To redraw them, edit `scripts/email-art/scenes.html` and run `scripts/email-art/build.sh`. To add a
+festival, draw a scene and add an entry to the designs file; the database needs no change.
+
 ## Practice mode and live mode
 
 Real email goes out only when `NEWSLETTER_LIST_DELIVERY=live`. With anything else, "sent" messages are written as
@@ -87,7 +100,7 @@ In practice mode, addresses starting `fail-permanent` or `fail-temporary` fail t
 
 ## Going live
 
-1. Apply `20261225060000_newsletter_list_emails.sql` to the hosted project. `toolkit_app_url` and `toolkit_cron_secret` must
+1. Apply `20261225060000_newsletter_list_emails.sql`, then `20261225120000_newsletter_email_designs.sql`, to the hosted project before deploying. `toolkit_app_url` and `toolkit_cron_secret` must
    be in Supabase Vault (the other cron jobs already use them).
 2. In the Google Cloud project from `docs/GMAIL_SETUP.md`:
    - **Data Access**: add the scope `.../auth/gmail.send`.
