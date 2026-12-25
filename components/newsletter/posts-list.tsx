@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils/cn";
 import { formatISTShortDate } from "@/lib/utils/dates";
+import { folderFor, mailboxPath } from "@/lib/utils/newsletter-mailbox";
 import { createDraftAction } from "@/app/tools/newsletter/actions";
 import { DeletePostDialog } from "@/components/newsletter/delete-post-dialog";
 import type {
@@ -165,7 +166,7 @@ export function NewsletterPostsList({
               </Link>
               {post.status === "published" && sendStatusByPostId[post.id] ? (
                 <Link
-                  href="/tools/newsletter/sends"
+                  href={mailboxPath(folderFor(sendStatusByPostId[post.id]))}
                   className={cn(
                     "mr-1 shrink-0 border border-border px-2 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground",
                     sendStatusByPostId[post.id] === "failed" && "border-destructive/40 text-destructive",

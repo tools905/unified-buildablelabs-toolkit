@@ -6,9 +6,13 @@
 4. Not connected yet? The page asks for a **Gmail** account first. Newsletters go out from that address.
 5. Send the test to the person in CC, wait for their OK, then send to the list.
 
-Drafts, progress and history: `/tools/newsletter/emails` ("Emails to client lists").
+Drafts, progress and history: `/tools/newsletter/emails` ("Email"), with the folders Drafts, Outbox and Sent. It also
+lists the emails to website subscribers. `/tools/newsletter/sends` now redirects there.
 
-This is separate from the envelope icon and *Sends*, which email a post to people who signed up on the website
+The Medium and Substack links come from the post's Cross-post history (the newest link saved for each). Pressing Send
+again fills in any that are still blank in the draft.
+
+This is separate from the envelope icon, which emails a post to people who signed up on the website
 (`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 20261225060000).
 
 ## Practice mode and live mode

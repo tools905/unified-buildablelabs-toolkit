@@ -296,6 +296,34 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
       expect(await emailService.lastSendOfPost(member, await reload(again.id))).toMatchObject({ list_name: list.name });
     });
 
+    it("takes the Medium and Substack links from Cross-post, and never overwrites a typed one", async () => {
+      const post = await makePost("published");
+      const crossPost = async (platform: string, url: string | null, postedAt: string) => {
+        const { data: capsule, error } = await admin
+          .from("newsletter_capsules")
+          .insert({ workspace_id: workspaceId, post_id: post.id, draft_version: "v", sealed_by: userId })
+          .select("id")
+          .single();
+        if (error) throw error;
+        const added = await admin.from("newsletter_capsule_atoms").insert({
+          capsule_id: capsule.id, platform, workspace_id: workspaceId, html: "x", status: "posted", platform_url: url, posted_at: postedAt,
+        });
+        if (added.error) throw added.error;
+      };
+      await crossPost("medium", "https://medium.com/@b/old", "2026-12-01T00:00:00Z");
+      await crossPost("medium", "https://medium.com/@b/new", "2026-12-05T00:00:00Z");
+      await crossPost("medium", null, "2026-12-09T00:00:00Z");
+
+      const { id } = await emailService.emailForPost(member, workspaceId, userId, "Ananya", post.id);
+      expect(await reload(id)).toMatchObject({ medium_url: "https://medium.com/@b/new", substack_url: "" });
+
+      // Posted on Substack after the draft was started, and the Medium link was changed by hand.
+      await emailService.updateEmail(member, id, { ...content(null), medium_url: "https://medium.com/@b/typed" });
+      await crossPost("substack", "https://b.substack.com/p/a", "2026-12-10T00:00:00Z");
+      await emailService.emailForPost(member, workspaceId, userId, "Ananya", post.id);
+      expect(await reload(id)).toMatchObject({ medium_url: "https://medium.com/@b/typed", substack_url: "https://b.substack.com/p/a" });
+    });
+
     it("refuses a post that isn't published, whose link wouldn't work", async () => {
       const post = await makePost("draft");
       await expect(emailService.emailForPost(member, workspaceId, userId, "", post.id)).rejects.toThrow("Publish this post");
