@@ -1,330 +1,270 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, ChevronLeft, ChevronRight, Star, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { personTime, SourcesDial } from "@/components/talent/sources-dial";
-import { cn } from "@/lib/utils/cn";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, CircleDot, Info, Star, X } from "lucide-react";
+import { personTime, SourcesDial } from "./sources-dial";
+import { SourcesRing } from "./sources-ring";
 import {
-  channelKey,
-  count,
-  DAY,
-  groupOf,
-  headline,
-  LEVELS,
-  rankSources,
-  slotsFor,
-  stepView,
-  timed,
-  toWall,
-  viewAt,
-  viewEnd,
-  viewTitle,
-  within,
-  zoomOut,
-  type Level,
-  type Rank,
-  type SourceEvent,
-  type Timed,
-  type View,
+  channelKey, count, groupOf, headline, LEVELS, rankSources, share, slotsFor, sourceColours,
+  stepView, timed, toWall, viewAt, viewEnd, viewTitle, within, zoomOut,
+  type Level, type Rank, type SourceEvent, type Timed, type View,
 } from "@/lib/utils/talent-sources";
+import s from "./sources.module.css";
 
-const SHOWN = 8;
-const depth = (level: Level) => LEVELS.findIndex((item) => item.key === level);
-
-// The day most of these people came, the latest one if it's a tie: where a jump to a closer view lands.
-function busiestDay(events: Timed[]) {
-  const days = new Map<number, number>();
-  for (const event of events) {
-    const day = Math.floor(event.wall / DAY) * DAY;
-    days.set(day, (days.get(day) ?? 0) + 1);
-  }
-  return [...days].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
-}
+type Origin = SourceEvent["origin"] | "all";
+type Metric = "people" | "selected" | "hired";
+const origins = { all: "All", form: "Form", team: "Team", archive: "Archived" };
+const metrics = { people: "People", selected: "Selected", hired: "Hired" };
+const levels = LEVELS.map(item => item.key);
+type Inspection = { title: string; people: Timed[]; source?: Rank };
 
 export function SourcesView({ events: raw, nowIso, notAsked }: { events: SourceEvent[]; nowIso: string; notAsked: number }) {
   const now = toWall(nowIso);
   const events = useMemo(() => timed(raw), [raw]);
+  const colours = useMemo(() => sourceColours(events), [events]);
   const first = events[0]?.wall ?? now;
   const latest = events[events.length - 1]?.wall ?? now;
-  const [state, setState] = useState<{ view: View; move: "in" | "out" | "next" | "prev" | null }>(() => ({ view: viewAt("year", latest), move: null }));
+  const [state, setState] = useState<{ view: View; move: "in" | "out" | "next" | "prev" | null }>({ view: viewAt("month", latest), move: null });
   const [focus, setFocus] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
   const [hour, setHour] = useState<number | null>(null);
-  const [everySource, setEverySource] = useState(false);
-  const [numbers, setNumbers] = useState(false);
+  const [timeline, setTimeline] = useState(false);
+  const [origin, setOrigin] = useState<Origin>("all");
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [sort, setSort] = useState<Metric>("people");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [inspection, setInspection] = useState<Inspection | null>(null);
   const { view, move } = state;
+  const slots = useMemo(() => slotsFor(view), [view]);
+  const period = useMemo(() => within(events, view.start, viewEnd(view)), [events, view]);
+  const subset = useMemo(() => origin === "all" ? period : period.filter(e => e.origin === origin), [origin, period]);
+  const people = useMemo(() => slots.map(slot => slot.outside ? [] : within(subset, slot.start, slot.end)), [slots, subset]);
+  const scope = hour === null ? subset : people[hour];
+  const scopeTitle = hour === null ? viewTitle(view) : slots[hour].title;
+  const ranks = useMemo(() => rankSources(scope), [scope]);
+  const sorted = [...ranks].sort((a, b) => b[sort] - a[sort]);
+  const highlight = ranks.find(r => r.key === hovered) ?? null;
+  const top = headline(ranks, scope.length);
+  const selected = scope.filter(e => e.selected).length;
+  const hired = scope.filter(e => e.hired).length;
+  const multiple = scope.some(e => e.sources.length > 1);
 
-  const slots = useMemo(() => slotsFor(view, first, now), [view, first, now]);
-  const people = useMemo(() => slots.map((slot) => (slot.outside ? [] : within(events, slot.start, slot.end))), [slots, events]);
-  const inView = useMemo(() => people.flat(), [people]);
-
-  function go(next: View, direction: "in" | "out" | "next" | "prev") {
+  function go(next: View, direction: typeof move) {
     setState({ view: next, move: direction });
     setFocus(null);
     setHovered(null);
     setHour(null);
   }
-  const out = () => {
-    const outer = zoomOut(view);
-    if (outer) go(outer, "out");
-  };
-  const jump = (level: Level) => {
+  function jump(level: Level) {
     if (level === view.level) return;
-    if (depth(level) < depth(view.level)) return go(viewAt(level, view.start), "out");
-    go(viewAt(level, busiestDay(focus === null ? inView : people[focus]) ?? busiestDay(events) ?? now), "in");
-  };
-
-  // The panel follows the slice under the pointer (or the hour picked in a day), else the whole circle.
-  const slot = focus ?? hour;
-  const scope = slot === null ? inView : people[slot];
-  const scopeTitle = slot === null ? viewTitle(view) : slots[slot].title;
-  const ranks = useMemo(() => rankSources(scope), [scope]);
-  const top = headline(ranks, scope.length);
-  const pin = pinned ? events.flatMap((event) => event.sources).find((source) => channelKey(source) === pinned) : null;
-  const canGoOn = view.level !== "years" && viewEnd(view) <= now;
-  const canGoBack = view.level !== "years" && view.start > first;
-
-  if (!events.length) {
-    return (
-      <div className="border border-dashed border-border px-6 py-20 text-center">
-        <p className="font-serif text-3xl italic">Nobody has told us yet.</p>
-        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Every new application answers &ldquo;How did you hear about us?&rdquo;. The first one shows up here as a dot, and the picture builds from there.</p>
-      </div>
-    );
+    const deeper = levels.indexOf(level) > levels.indexOf(view.level);
+    const anchor = deeper ? (subset.at(-1)?.wall ?? period.at(-1)?.wall ?? Math.min(now, viewEnd(view) - 1)) : view.start;
+    go(viewAt(level, anchor), deeper ? "in" : "out");
+  }
+  function switchChart(showTime: boolean) {
+    setTimeline(showTime);
+    setFocus(null);
+    setHour(null);
+  }
+  function openSlot(index: number) {
+    const next = slots[index].opens;
+    if (next) go(next, "in");
+    else setHour(hour === index ? null : index);
+  }
+  function inspect(button: HTMLButtonElement, rank?: Rank) {
+    trigger.current = button;
+    setHovered(null);
+    setInspection({
+      title: rank?.channel ?? "All candidates",
+      source: rank,
+      people: rank ? scope.filter(e => e.sources.some(source => channelKey(source) === rank.key)) : scope,
+    });
   }
 
   return (
-    <div className="@container">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex border border-border p-0.5" role="group" aria-label="How close to look">
-          {LEVELS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={view.level === item.key}
-              onClick={() => jump(item.key)}
-              className={cn(
-                "px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
-                view.level === item.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        {pin ? (
-          <button type="button" onClick={() => setPinned(null)} className="flex items-center gap-2 border border-primary-hover/60 bg-primary/15 px-3 py-1.5 text-xs">
-            <span className="h-2 w-2 rounded-full" style={{ background: groupOf(pin.group).color }} />
-            Only {pin.channel}
-            <X className="h-3.5 w-3.5 text-muted-foreground" aria-label="Show everyone" />
-          </button>
-        ) : null}
-        <div className="flex items-center gap-1">
-          <Button type="button" variant="outline" size="icon" aria-label="Earlier" className={cn(view.level === "years" && "invisible")} disabled={!canGoBack} onClick={() => go(stepView(view, -1), "prev")}>
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <p className="min-w-[10rem] text-center text-base font-semibold" aria-live="polite">
-            {viewTitle(view)}
-          </p>
-          <Button type="button" variant="outline" size="icon" aria-label="Later" className={cn(view.level === "years" && "invisible")} disabled={!canGoOn} onClick={() => go(stepView(view, 1), "next")}>
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_20rem] @5xl:grid-cols-[minmax(0,1fr)_23rem]">
+    <div className={s.root}>
+      <div className={s.header}>
         <div>
-          <SourcesDial
-            events={events}
-            view={view}
-            slots={slots}
-            people={people}
-            now={now}
-            move={move}
-            focus={focus ?? hour}
-            onFocus={setFocus}
-            highlight={hovered ?? pinned}
-            onOpen={(index) => {
-              const inner = slots[index].opens;
-              if (inner) go(inner, "in");
-              else setHour(hour === index ? null : index);
-            }}
-            onZoomOut={out}
-          />
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            {view.level === "day" ? "Click an hour to see who came then. Scroll or pinch to zoom out." : "Click a slice, scroll or pinch to zoom in. The centre zooms back out."}
-          </p>
+          <p className={s.kicker}>Talent Bank <span>/</span> Admins only</p>
+          <h1>Candidate sources</h1>
         </div>
-
-        <aside aria-label="Where they came from" className="min-w-0 @3xl:min-h-[34rem]">
-          <p className="eyebrow">Top source · {scopeTitle}</p>
-          {top ? (
-            <>
-              <p className="mt-2 text-balance font-serif text-[2rem] italic leading-tight">{top.lead}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{top.rest}</p>
-              <ol className="mt-5 space-y-0.5">
-                {(everySource ? ranks : ranks.slice(0, SHOWN)).map((rank) => (
-                  <RankRow
-                    key={rank.key}
-                    rank={rank}
-                    most={ranks[0].people}
-                    pinned={pinned === rank.key}
-                    onPin={() => setPinned(pinned === rank.key ? null : rank.key)}
-                    onHover={(over) => setHovered(over ? rank.key : null)}
-                  />
-                ))}
-              </ol>
-              {ranks.length > SHOWN ? (
-                <button type="button" onClick={() => setEverySource(!everySource)} className="mt-2 px-2 text-xs text-primary-hover hover:underline">
-                  {everySource ? "Show fewer" : `Show ${ranks.length - SHOWN} more`}
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <p className="mt-2 font-serif text-[2rem] italic leading-tight">Nobody</p>
-              <p className="mt-1 text-sm text-muted-foreground">came in this time.</p>
-              {!inView.length ? (
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => go(viewAt(view.level === "years" ? "year" : view.level, latest), latest > view.start ? "next" : "prev")}>
-                  Go to the latest
-                </Button>
-              ) : null}
-            </>
-          )}
-
-          {view.level === "day" && scope.length ? (
-            <section className="mt-6 border-t border-border pt-4">
-              <h2 className="text-xs text-muted-foreground">Who came</h2>
-              <ul className="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
-                {scope.map((event) => (
-                  <li key={event.id}>
-                    <PersonRow event={event} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </aside>
+        <div className={s.dates}>
+          <div className={s.segment} role="group" aria-label="Time range">
+            {LEVELS.map(item => (
+              <button type="button" key={item.key} aria-pressed={view.level === item.key} onClick={() => jump(item.key)}>{item.label}</button>
+            ))}
+          </div>
+          <div className={s.step}>
+            <button type="button" aria-label="Earlier" disabled={view.start <= first} onClick={() => go(stepView(view, -1), "prev")}><ChevronLeft size={16} /></button>
+            <strong aria-live="polite"><CalendarDays size={14} />{viewTitle(view)}</strong>
+            <button type="button" aria-label="Later" disabled={viewEnd(view) > now} onClick={() => go(stepView(view, 1), "next")}><ChevronRight size={16} /></button>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <button type="button" aria-expanded={numbers} onClick={() => setNumbers(!numbers)} className="text-primary-hover hover:underline">
-            {numbers ? "Hide the numbers" : "See the numbers as a table"}
-          </button>
-          <p>
-            People added by hand count on the day they were added.
-            {notAsked ? ` ${notAsked} from before the question was asked aren't shown.` : ""}
-          </p>
+      <div className={s.panel}>
+        <div className={s.tools}>
+          <div className={s.tabs} role="group" aria-label="Chart">
+            <button type="button" aria-pressed={!timeline} onClick={() => switchChart(false)}><CircleDot size={16} />By source</button>
+            <button type="button" aria-pressed={timeline} onClick={() => switchChart(true)}><ChartNoAxesColumn size={16} />Timeline</button>
+          </div>
+          <div className={s.filters} role="group" aria-label="How the source was recorded">
+            {(Object.keys(origins) as Origin[]).map(key => {
+              const amount = key === "all" ? period.length : period.filter(e => e.origin === key).length;
+              if (key === "archive" && !amount && key !== origin) return null;
+              return <button key={key} type="button" aria-pressed={origin === key} onClick={() => { setOrigin(key); setHour(null); setFocus(null); }}>
+                {origins[key]} <b>{count(amount)}</b>
+              </button>;
+            })}
+          </div>
         </div>
-        {numbers ? (
-          <table className="mt-3 w-full text-left text-sm">
-            <thead className="text-xs text-muted-foreground">
-              <tr className="border-b border-border">
-                <th className="py-2 pr-4 font-normal">{viewTitle(view)}</th>
-                <th className="py-2 pr-4 text-right font-normal">People</th>
-                <th className="py-2 pl-4 font-normal">Where from</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slots.map((item, index) =>
-                people[index].length ? (
-                  <tr key={item.start} className="border-b border-border/60 text-foreground">
-                    <td className="whitespace-nowrap py-2 pr-4">{item.label}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{count(people[index].length)}</td>
-                    <td className="py-2 pl-4 text-chrome">
-                      {rankSources(people[index])
-                        .map((rank) => `${rank.channel} ${rank.people}`)
-                        .join(", ")}
-                    </td>
-                  </tr>
-                ) : null,
+
+        {hour !== null && <button type="button" className={s.hour} onClick={() => setHour(null)}>{scopeTitle} IST <X size={14} aria-label="Clear hour" /></button>}
+        {top ? (
+          <div className={s.grid}>
+            <div className={s.plot}>
+              {timeline ? (
+                <SourcesDial events={events} colours={colours} view={view} slots={slots} people={people} now={now}
+                  move={move} focus={focus ?? hour} onFocus={setFocus} highlight={hovered} onOpen={openSlot}
+                  onZoomOut={() => { const outer = zoomOut(view); if (outer) go(outer, "out"); }} />
+              ) : (
+                <SourcesRing events={scope} colours={colours} ranks={ranks} highlight={highlight}
+                  onInspect={event => setInspection({ title: "Candidate details", people: [event] })} />
               )}
-              <tr>
-                <td className="py-2 pr-4 text-muted-foreground">Total</td>
-                <td className="py-2 pr-4 text-right font-semibold tabular-nums text-foreground">{count(inView.length)}</td>
-                <td className="py-2 pl-4 text-muted-foreground">Someone with two answers counts once for each source.</td>
-              </tr>
-            </tbody>
-          </table>
-        ) : null}
+              <p>{timeline ? (view.level === "day" ? "Choose an hour to filter. Times are in IST." : view.level === "year" ? "Choose a month to zoom in." : "Choose a slice to zoom in. The centre zooms out.") :
+                multiple ? "One dot per person. Split dots show multiple sources." : "Each dot represents one candidate."}</p>
+            </div>
+            <section className={s.ranking} aria-label="Source breakdown">
+              <div className={s.summary} aria-live="polite">
+                <p className={s.kicker}>{ranks.length > 1 && ranks[0].people === ranks[1].people ? "Top sources" : "Top source"}</p>
+                <h2>{top.lead}</h2>
+                <p>{top.rest}</p>
+              </div>
+              <div className={s.rows}>
+                <div className={s.columns}>
+                  <span>Source</span>
+                  {(Object.keys(metrics) as Metric[]).map(key => (
+                    <button type="button" key={key} onClick={() => setSort(key)} aria-pressed={sort === key} title={`Sort by ${metrics[key].toLowerCase()}`}>
+                      {metrics[key]}{sort === key && <span aria-hidden> ↓</span>}
+                    </button>
+                  ))}
+                </div>
+                {sorted.map(rank => (
+                  <button key={rank.key} type="button" className={s.row} aria-haspopup="dialog"
+                    aria-label={`${rank.channel}, ${rank.channel === groupOf(rank.group).label ? "" : groupOf(rank.group).label + ", "}${rank.people} ${rank.people === 1 ? "person" : "people"}, ${share(rank.people, scope.length)}, ${rank.selected} selected, ${rank.hired} hired. View candidates`}
+                    onPointerEnter={() => setHovered(rank.key)} onPointerLeave={() => setHovered(null)}
+                    onFocus={() => setHovered(rank.key)} onBlur={() => setHovered(null)}
+                    onClick={event => inspect(event.currentTarget, rank)}>
+                    <span className={s.channel}>
+                      <i style={{ background: colours.get(rank.key) }} />
+                      <span>{rank.channel}</span>
+                      <span className={s.track}><i style={{ width: `${rank.people * 100 / scope.length}%`, background: colours.get(rank.key) }} /></span>
+                    </span>
+                    <span className={s.amount}>{rank.people}<small>{share(rank.people, scope.length)}</small></span>
+                    <span className={rank.selected ? s.selected : s.zero}>{!!rank.selected && <Star size={12} fill="currentColor" />}{rank.selected}</span>
+                    <span className={rank.hired ? s.hired : s.zero}>{!!rank.hired && <BadgeCheck size={14} />}{rank.hired}</span>
+                    <ChevronRight size={14} />
+                  </button>
+                ))}
+                <button type="button" className={s.total} onClick={event => inspect(event.currentTarget)} aria-haspopup="dialog"
+                  aria-label={`View candidates, ${scope.length} total, ${selected} selected, ${hired} hired`}>
+                  <span>View candidates <ArrowUpRight size={14} /></span>
+                  <span>{count(scope.length)}</span><span>{selected}</span><span>{hired}</span>
+                </button>
+              </div>
+              {multiple && <p className={s.note}>Each source gets credit. The total counts each candidate once.</p>}
+            </section>
+          </div>
+        ) : (
+          <div className={s.empty}>
+            <h2>{!events.length ? "No sources recorded yet" : "No matching candidates"}</h2>
+            <p>{!events.length ? "Sources will appear here when candidates apply or the team records where they came from." : "Try a different time range or include all entries."}</p>
+            {!!events.length && <button type="button" onClick={() => { setOrigin("all"); go(viewAt("month", latest), "out"); }}>Show latest month</button>}
+          </div>
+        )}
       </div>
+
+      <div className={s.notes}>
+        <details>
+          <summary><Info size={14} /> How counts work</summary>
+          <p>Form counts candidates who answered “How did you hear about us?” Team counts people using the “Came from” note and the date they were added. Archived entries keep counts without names.</p>
+          <p>Selected counts candidates who passed the assessment. Hired counts hires. A candidate can count in both columns and under more than one source.</p>
+        </details>
+        {!!notAsked && <p>{count(notAsked)} {notAsked === 1 ? "record has" : "records have"} no source and {notAsked === 1 ? "is" : "are"} excluded across all dates.</p>}
+      </div>
+      {timeline && !!subset.length && (
+        <details className={s.timeTable}>
+          <summary>View timeline as a table</summary>
+          {slots.map((item, i) => people[i].length ? (
+            <button key={item.start} type="button" onClick={() => openSlot(i)}>
+              <b>{item.label}</b><span>{count(people[i].length)}</span>
+              <span>{rankSources(people[i]).map(rank => `${rank.channel} ${rank.people}`).join(", ")}</span>
+            </button>
+          ) : null)}
+        </details>
+      )}
+      {inspection && <Candidates inspection={inspection} period={scopeTitle} close={() => {
+        setInspection(null);
+        trigger.current?.focus({ preventScroll: true });
+        trigger.current = null;
+      }} />}
     </div>
   );
 }
 
-// One source: its people as a bar, how far they got, and (picked) who or which exactly.
-function RankRow({ rank, most, pinned, onPin, onHover }: { rank: Rank; most: number; pinned: boolean; onPin: () => void; onHover: (over: boolean) => void }) {
-  const group = groupOf(rank.group);
+function Candidates({ inspection, period, close }: { inspection: Inspection; period: string; close: () => void }) {
+  const [filter, setFilter] = useState<Metric>("people");
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const shown = inspection.people.filter(person => {
+    if (filter !== "people" && !person[filter]) return false;
+    return !query || [person.name ?? "Archived candidate", ...person.sources.flatMap(source => [source.channel, source.detail])]
+      .some(value => value?.toLowerCase().includes(query));
+  }).reverse();
   return (
-    <li>
-      <button
-        type="button"
-        aria-pressed={pinned}
-        onClick={onPin}
-        onPointerEnter={() => onHover(true)}
-        onPointerLeave={() => onHover(false)}
-        className={cn("w-full px-2 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", pinned ? "bg-primary/15" : "hover:bg-muted/60")}
-      >
-        <span className="flex items-baseline gap-2">
-          <span className="flex min-w-0 items-baseline gap-2 text-sm">
-            <span className="truncate">{rank.channel}</span>
-            {group.label === rank.channel ? null : <span className="shrink-0 text-xs text-muted-foreground">{group.label}</span>}
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
-            {rank.selected ? (
-              <span className="flex items-center gap-1" title={`${rank.selected} got past the assessment`}>
-                <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-label="Selected" />
-                {rank.selected}
-              </span>
-            ) : null}
-            {rank.hired ? (
-              <span className="flex items-center gap-1" title={`${rank.hired} hired`}>
-                <BadgeCheck className="h-3.5 w-3.5 text-emerald-400" aria-label="Hired" />
-                {rank.hired}
-              </span>
-            ) : null}
-          </span>
-          <span className="min-w-8 shrink-0 text-right text-sm font-semibold tabular-nums">{count(rank.people)}</span>
-        </span>
-        <span className="mt-1.5 block h-1.5">
-          <span className="block h-full rounded-r-[4px] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${(rank.people / most) * 100}%`, background: group.color }} />
-        </span>
-        {pinned && rank.details.length ? (
-          <span className="mt-2 block space-y-0.5 text-xs text-chrome">
-            {rank.details.slice(0, 12).map((detail) => (
-              <span key={detail.label} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">{detail.label}</span>
-                <span className="tabular-nums text-muted-foreground">{detail.people}</span>
-              </span>
-            ))}
-          </span>
-        ) : null}
-      </button>
-    </li>
-  );
-}
-
-function PersonRow({ event }: { event: Timed }) {
-  const body = (
-    <>
-      <span className="w-[4.5rem] shrink-0 text-xs tabular-nums text-muted-foreground">{personTime(event.wall, false)}</span>
-      <span className="min-w-0 flex-1 truncate">{event.name ?? "Someone since removed"}</span>
-      <span className="flex shrink-0 gap-1" aria-label={event.sources.map((source) => source.channel).join(", ")}>
-        {event.sources.map((source) => (
-          <span key={channelKey(source)} title={source.channel} className="h-2 w-2 rounded-full" style={{ background: groupOf(source.group).color }} />
-        ))}
-      </span>
-    </>
-  );
-  const row = "flex items-center gap-2 px-2 py-1.5 text-sm";
-  if (!event.name) return <span className={cn(row, "text-muted-foreground")}>{body}</span>;
-  return (
-    <Link href={`/tools/talent-bank?open=${event.id}`} prefetch={false} className={cn(row, "outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring")}>
-      {body}
-    </Link>
+    <Dialog.Root defaultOpen>
+      <Dialog.Portal>
+        <Dialog.Overlay className={s.overlay} />
+        <Dialog.Content className={s.dialog} onCloseAutoFocus={event => { event.preventDefault(); close(); }}>
+          <Dialog.Close aria-label="Close" className={s.close}><X size={18} /></Dialog.Close>
+          <Dialog.Title>{inspection.title}</Dialog.Title>
+          <Dialog.Description>{period} · {inspection.people.length} {inspection.people.length === 1 ? "candidate" : "candidates"}</Dialog.Description>
+          <div className={s.segment} role="group" aria-label="Candidate outcomes">
+            {(Object.keys(metrics) as Metric[]).map(key => {
+              const amount = inspection.people.filter(person => key === "people" || person[key]).length;
+              return <button type="button" key={key} aria-pressed={filter === key} disabled={!amount} onClick={() => setFilter(key)}>{key === "people" ? "All" : metrics[key]} {amount}</button>;
+            })}
+          </div>
+          {inspection.source && inspection.source.details.length > 1 && (
+            <details className={s.breakdown}>
+              <summary>{inspection.source.group === "referral" ? "Referrers" : "Source details"} · {inspection.source.details.length}</summary>
+              {inspection.source.details.map(detail => <p key={detail.label}>{detail.label} <b>{detail.people}</b></p>)}
+            </details>
+          )}
+          {inspection.people.length > 6 && <input className={s.search} type="search" value={search} placeholder="Search names, sources or referrers" aria-label="Search names, sources or referrers" onChange={event => setSearch(event.target.value)} />}
+          {!shown.length && <p className="mt-5">No candidates match this search.</p>}
+          <ul>
+            {shown.map(person => {
+              const body = <>
+                <strong>{person.name ?? "Archived candidate"}
+                  {person.selected && <Star size={14} fill="currentColor" className={s.selected} aria-label="Selected" />}
+                  {person.hired && <BadgeCheck size={16} className={s.hired} aria-label="Hired" />}
+                  {person.name && <ArrowUpRight size={16} />}
+                </strong>
+                {person.sources.map(source => <span key={channelKey(source)}>
+                  {source.channel}{source.detail ? ` · ${source.detail}` : ""}
+                  {source.channel !== groupOf(source.group).label && source.group !== "added" && ` · ${groupOf(source.group).label}`}
+                </span>)}
+                <small>{origins[person.origin]} · {personTime(person.wall)} IST</small>
+              </>;
+              return <li key={person.id}>{person.name
+                ? <Link href={`/tools/talent-bank?open=${person.id}`} prefetch={false}>{body}</Link>
+                : <div>{body}</div>}</li>;
+            })}
+          </ul>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

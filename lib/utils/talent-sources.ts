@@ -1,6 +1,6 @@
 // Talent Bank Sources: where candidates come from, over time. Turns each person's answer to "How did
 // you hear about us?" (or, for people added by hand, their "Came from" note) into one or more
-// sources, and splits time into the slices the dial shows: years, a year's months, a month's weeks,
+// sources, and splits time into the slices the dial shows: a year's months, a month's weeks,
 // a week's days, a day's hours. All times are Indian time (UTC+5:30, no daylight saving).
 
 import { HEARD_SOURCES, JOB_SITES, REFERRAL_RELATIONS, SOCIAL_PLATFORMS, type HeardFrom } from "@/lib/utils/talent-heard";
@@ -10,14 +10,14 @@ export type SourceGroup = "social" | "referral" | "job_site" | "college" | "even
 // Colour belongs to the group, in this fixed order (checked for colour-blind separation on the dark
 // background), so a source never changes colour when the view does.
 export const SOURCE_GROUPS: { key: SourceGroup; label: string; color: string }[] = [
-  { key: "social", label: "Social media", color: "#275bff" },
-  { key: "referral", label: "Referral", color: "#e76624" },
-  { key: "job_site", label: "Job site or search", color: "#00a888" },
-  { key: "college", label: "College", color: "#d28e05" },
-  { key: "event", label: "Event", color: "#e24d8b" },
-  { key: "own", label: "Our own channels", color: "#0aac23" },
-  { key: "added", label: "Added by the team", color: "#9887ef" },
-  { key: "other", label: "Something else", color: "#7a8296" },
+  { key: "social", label: "Social media", color: "#36b9ee" },
+  { key: "referral", label: "Referral", color: "#ff9567" },
+  { key: "job_site", label: "Job site or search", color: "#38cbd6" },
+  { key: "college", label: "College", color: "#eabe54" },
+  { key: "event", label: "Event", color: "#f283b8" },
+  { key: "own", label: "Our own channels", color: "#4ddcb0" },
+  { key: "added", label: "Added by the team", color: "#3478ff" },
+  { key: "other", label: "Something else", color: "#98a4bd" },
 ];
 const GROUP_ORDER = new Map(SOURCE_GROUPS.map((group, index) => [group.key, index]));
 export const groupOf = (key: SourceGroup) => SOURCE_GROUPS[GROUP_ORDER.get(key) ?? SOURCE_GROUPS.length - 1];
@@ -31,6 +31,8 @@ export type SourceEvent = {
   // When they applied (or were added by hand), as an ISO time.
   at: string;
   sources: Source[];
+  // A team note can name a platform like LinkedIn. Keep provenance separate from channel.
+  origin: "form" | "team" | "archive";
   // Null once the person has been deleted: only the count stays.
   name: string | null;
   // They passed the assessment / were hired: which sources bring people who go far.
@@ -123,9 +125,8 @@ const IST = 5.5 * HOUR;
 export const toWall = (iso: string) => new Date(iso).getTime() + IST;
 export const fromWall = (wall: number) => new Date(wall - IST).toISOString();
 
-export type Level = "years" | "year" | "month" | "week" | "day";
+export type Level = "year" | "month" | "week" | "day";
 export const LEVELS: { key: Level; label: string }[] = [
-  { key: "years", label: "Years" },
   { key: "year", label: "Year" },
   { key: "month", label: "Month" },
   { key: "week", label: "Week" },
@@ -148,7 +149,6 @@ const dayStart = (wall: number) => Math.floor(wall / DAY) * DAY;
 const monday = (wall: number) => dayStart(wall) - ((new Date(wall).getUTCDay() + 6) % 7) * DAY;
 
 export function viewAt(level: Level, wall: number): View {
-  if (level === "years") return { level, start: 0 };
   if (level === "year") return { level, start: yearStart(wall) };
   if (level === "month") return { level, start: monthStart(wall) };
   if (level === "week") return { level, start: Math.max(monday(wall), monthStart(wall)) };
@@ -156,7 +156,6 @@ export function viewAt(level: Level, wall: number): View {
 }
 
 export function viewEnd(view: View): number {
-  if (view.level === "years") return Number.POSITIVE_INFINITY;
   if (view.level === "year") return Date.UTC(year(view.start) + 1, 0, 1);
   if (view.level === "month") return nextMonth(view.start);
   if (view.level === "week") return Math.min(monday(view.start) + 7 * DAY, nextMonth(view.start));
@@ -164,7 +163,6 @@ export function viewEnd(view: View): number {
 }
 
 export function stepView(view: View, by: 1 | -1): View {
-  if (view.level === "years") return view;
   return viewAt(view.level, by > 0 ? viewEnd(view) : view.start - 1);
 }
 
@@ -184,7 +182,6 @@ const span = (from: number, to: number) => {
 export const hourLabel = (hour: number) => `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? "am" : "pm"}`;
 
 export function viewTitle(view: View): string {
-  if (view.level === "years") return "All years";
   if (view.level === "year") return String(year(view.start));
   if (view.level === "month") return `${MONTHS[month(view.start)]} ${year(view.start)}`;
   if (view.level === "week") return `${span(view.start, viewEnd(view))} ${year(view.start)}`;
@@ -203,17 +200,9 @@ export type Slot = {
   opens: View | null;
 };
 
-// The dial's slices for a view. Years start at the first one with anybody in it, with room ahead.
-export function slotsFor(view: View, firstWall: number, nowWall: number): Slot[] {
+// Split the selected calendar period into the next level of detail.
+export function slotsFor(view: View): Slot[] {
   const end = viewEnd(view);
-  if (view.level === "years") {
-    const from = Math.min(year(firstWall), year(nowWall));
-    const to = Math.max(year(nowWall), from + 4);
-    return Array.from({ length: to - from + 1 }, (_, index) => {
-      const start = Date.UTC(from + index, 0, 1);
-      return { start, end: Date.UTC(from + index + 1, 0, 1), label: String(from + index), title: String(from + index), outside: false, opens: { level: "year" as const, start } };
-    });
-  }
   if (view.level === "year") {
     return MONTHS.map((name, index) => {
       const start = Date.UTC(year(view.start), index, 1);
@@ -282,19 +271,17 @@ export function rankSources(events: SourceEvent[]): Rank[] {
 }
 
 export const count = (value: number) => value.toLocaleString("en-IN");
-const people = (value: number) => `${count(value)} ${value === 1 ? "person" : "people"}`;
-
-// The answer in words: who's on top for this period.
-export function headline(ranks: Rank[], total: number): { lead: string; rest: string } | null {
+// Summarise ties without turning a long list of channels into a headline.
+export function headline(ranks: Rank[], total: number) {
   if (!ranks.length) return null;
-  const top = ranks.filter((rank) => rank.people === ranks[0].people);
-  if (top.length > 1) {
-    const names = top.slice(0, 3).map((rank) => rank.channel);
-    const more = top.length - names.length;
-    const lead = more > 0 ? `${names.join(", ")} and ${more} more` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-    return { lead, rest: `are level, with ${count(top[0].people)} each.` };
-  }
-  return { lead: top[0].channel, rest: top[0].people === total ? (total === 1 ? "brought the only person." : `brought all ${count(total)} people.`) : `brought ${count(top[0].people)} of ${people(total)}.` };
+  const first = ranks[0];
+  const tied = ranks.filter(rank => rank.people === first.people).length;
+  const candidates = first.people === 1 ? "candidate" : "candidates";
+  if (tied > 1) return { lead: `${count(tied)} sources tied`, rest: `${count(first.people)} ${candidates} each` };
+  return {
+    lead: first.channel,
+    rest: `${count(first.people)} of ${count(total)} ${total === 1 ? "candidate" : "candidates"} · ${count(first.selected)} selected · ${count(first.hired)} hired`,
+  };
 }
 
 // ---- The dial: where each dot goes ----
@@ -365,4 +352,48 @@ export function layoutDial(perSlot: Timed[][], inner: number, outer: number): Di
     }
   });
   return { dots, perDot };
+}
+
+// Use the full history so two team channels still have distinct colours after filtering.
+export function sourceColours(events: SourceEvent[]) {
+  const shades: Partial<Record<SourceGroup, string[]>> = {
+    added: ["#3478ff", "#eab554", "#a5b2c3", "#20b6a8", "#f47870"],
+    social: ["#36b9ee", "#79ceff", "#238ed4", "#7eb0e4"],
+    job_site: ["#38cbd6", "#26a5b9", "#80e9e8"],
+    own: ["#4ddcb0", "#97df7e"],
+  };
+  const colours = new Map<string, string>();
+  const next = new Map<SourceGroup, number>();
+  for (const rank of rankSources(events)) {
+    const palette = shades[rank.group] ?? [groupOf(rank.group).color];
+    const index = next.get(rank.group) ?? 0;
+    colours.set(rank.key, palette[index % palette.length]);
+    next.set(rank.group, index + 1);
+  }
+  return colours;
+}
+
+// A person with multiple answers gets one split dot, beside their highest-ranked source.
+// Outer arcs therefore follow dots, not attribution totals.
+export function sourceRing(events: Timed[], ranks: Rank[]) {
+  const order = new Map(ranks.map((rank, index) => [rank.key, index]));
+  const groups = ranks.map(() => [] as Timed[]);
+  for (const event of events) {
+    const first = Math.min(...event.sources.map(source => order.get(channelKey(source)) ?? Infinity));
+    groups[first]?.push(event);
+  }
+  let offset = 0;
+  return groups.map((people, i) => {
+    const start = offset;
+    offset += people.length;
+    return { rank: ranks[i], people, start };
+  }).filter(group => group.people.length);
+}
+
+export function share(value: number, total: number) {
+  if (!total) return "0%";
+  const percentage = Math.round(value * 100 / total);
+  if (value && !percentage) return "<1%";
+  if (value < total && percentage === 100) return ">99%";
+  return percentage + "%";
 }

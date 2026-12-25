@@ -6,6 +6,9 @@ import {
   layoutDial,
   rankSources,
   slotsFor,
+  share,
+  sourceColours,
+  sourceRing,
   sourcesFromHeard,
   sourcesFromNote,
   stepView,
@@ -22,7 +25,7 @@ import {
 
 const heard = (patch: Partial<HeardFrom>): HeardFrom => ({ ...EMPTY_HEARD, ...patch });
 const linkedin: Source = { group: "social", channel: "LinkedIn", detail: null };
-const event = (at: string, sources: Source[] = [linkedin], patch: Partial<SourceEvent> = {}): SourceEvent => ({ id: at + JSON.stringify(sources), at, sources, name: "Meera Shah", selected: false, hired: false, ...patch });
+const event = (at: string, sources: Source[] = [linkedin], patch: Partial<SourceEvent> = {}): SourceEvent => ({ id: at + JSON.stringify(sources), at, sources, origin: "form", name: "Meera Shah", selected: false, hired: false, ...patch });
 
 describe("where candidates come from", () => {
   it("reads each answer into a source, once per source", () => {
@@ -67,20 +70,19 @@ describe("where candidates come from", () => {
     expect(anonymous(event("2026-12-24T10:50:12.000Z", [{ group: "referral", channel: "Referral", detail: "Asha Rao (My cousin's boss)" }])).sources[0].detail).toBeNull();
   });
 
-  it("zooms from years to hours in Indian time, and every level adds up", () => {
+  it("zooms from a year to hours in Indian time, and every level adds up", () => {
     // 11:30 pm on 31 Dec in UTC is already 5 am on 1 Jan in India.
     const newYear = toWall("2026-12-31T23:30:00.000Z");
     expect(viewTitle(viewAt("day", newYear))).toBe("Fri 1 Jan 2027");
     const now = toWall("2026-12-25T06:00:00.000Z");
-    expect(slotsFor(viewAt("years", now), now, now).map((slot) => slot.label)).toEqual(["2026", "2027", "2028", "2029", "2030"]);
-    expect(slotsFor(viewAt("year", now), now, now)).toHaveLength(12);
-    expect(slotsFor(viewAt("month", now), now, now).map((slot) => slot.label)).toEqual(["1–6 Dec", "7–13 Dec", "14–20 Dec", "21–27 Dec", "28–31 Dec"]);
+    expect(slotsFor(viewAt("year", now))).toHaveLength(12);
+    expect(slotsFor(viewAt("month", now)).map((slot) => slot.label)).toEqual(["1–6 Dec", "7–13 Dec", "14–20 Dec", "21–27 Dec", "28–31 Dec"]);
     const week = viewAt("week", toWall("2026-12-02T06:00:00.000Z"));
     expect(viewTitle(week)).toBe("1–6 Dec 2026");
-    const days = slotsFor(week, now, now);
+    const days = slotsFor(week);
     expect(days.map((slot) => slot.label)).toEqual(["Mon 30", "Tue 1", "Wed 2", "Thu 3", "Fri 4", "Sat 5", "Sun 6"]);
     expect(days.map((slot) => slot.outside)).toEqual([true, false, false, false, false, false, false]);
-    const hours = slotsFor(viewAt("day", now), now, now);
+    const hours = slotsFor(viewAt("day", now));
     expect(hours).toHaveLength(24);
     expect([hours[0].label, hours[12].label, hours[23].title]).toEqual(["12 am", "12 pm", "11 pm to 12 am, Fri 25 Dec 2026"]);
 
@@ -89,7 +91,7 @@ describe("where candidates come from", () => {
       for (const at of [toWall("2026-03-01T00:00:00Z"), toWall("2026-06-30T20:00:00Z"), now]) {
         const view = viewAt(level, at);
         const inside = within(spread, view.start, viewEnd(view)).length;
-        const summed = slotsFor(view, spread[0].wall, now).reduce((sum, slot) => sum + (slot.outside ? 0 : within(spread, slot.start, slot.end).length), 0);
+        const summed = slotsFor(view).reduce((sum, slot) => sum + (slot.outside ? 0 : within(spread, slot.start, slot.end).length), 0);
         expect(summed, `${level} ${viewTitle(view)}`).toBe(inside);
       }
     }
@@ -107,7 +109,7 @@ describe("where candidates come from", () => {
     }
     expect(covered).toBe(Date.UTC(2027, 1, 1) - Date.UTC(2026, 10, 1));
     expect(zoomOut(viewAt("week", Date.UTC(2026, 11, 30)))).toEqual({ level: "month", start: Date.UTC(2026, 11, 1) });
-    expect(zoomOut({ level: "years", start: 0 })).toBeNull();
+    expect(zoomOut(viewAt("year", Date.UTC(2026, 0, 1)))).toBeNull();
   });
 
   it("ranks sources, counting a person once for each, and says who's on top", () => {
@@ -120,9 +122,18 @@ describe("where candidates come from", () => {
     const ranks = rankSources(events);
     expect(ranks.map((rank) => [rank.channel, rank.people, rank.selected])).toEqual([["MyCohort", 3, 1], ["LinkedIn", 1, 1], ["Referral", 1, 1]]);
     expect(ranks[2].details).toEqual([{ label: "Asha Rao (Friend)", people: 1 }]);
-    expect(headline(ranks, 4)).toEqual({ lead: "MyCohort", rest: "brought 3 of 4 people." });
-    expect(headline(ranks.slice(1), 2)).toEqual({ lead: "LinkedIn and Referral", rest: "are level, with 1 each." });
+    expect(headline(ranks, 4)).toEqual({ lead: "MyCohort", rest: "3 of 4 candidates · 1 selected · 0 hired" });
+    expect(headline(ranks.slice(1), 2)).toEqual({ lead: "2 sources tied", rest: "1 candidate each" });
     expect(headline([], 0)).toBeNull();
+    const groups = sourceRing(timed(events), ranks);
+    expect(groups.map(group => [group.rank.channel, group.start, group.people.length])).toEqual([["MyCohort", 0, 3], ["Referral", 3, 1]]);
+    expect(groups.flatMap(group => group.people).filter(person => person.sources.length === 2)).toHaveLength(1);
+  });
+
+  it("keeps team channels distinct and rounds shares without hiding small sources", () => {
+    const colours = sourceColours(["MyCohort", "Email", "mycohort"].map(note => event("2026-12-01T06:00:00Z", sourcesFromNote(note))));
+    expect(new Set(colours.values()).size).toBe(2);
+    expect([share(12, 20), share(1, 501), share(500, 501), share(0, 0)]).toEqual(["60%", "<1%", ">99%", "0%"]);
   });
 
   it("gives every person a dot inside their slice, without overlaps, however many there are", () => {

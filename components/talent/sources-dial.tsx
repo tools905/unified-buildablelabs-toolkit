@@ -17,7 +17,7 @@ const LABELS = 290;
 const HALF_W = 350;
 const HALF_H = 325;
 const TICKS = 120;
-const WHEEL_STEP = 60;
+const PINCH_STEP = 10;
 const WHEEL_REST = 700;
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
@@ -58,6 +58,7 @@ export const personTime = (wall: number, withDay = true) => (withDay ? `${viewTi
 
 export function SourcesDial({
   events,
+  colours,
   view,
   slots,
   people,
@@ -70,6 +71,7 @@ export function SourcesDial({
   onZoomOut,
 }: {
   events: Timed[];
+  colours: Map<string, string>;
   view: View;
   slots: Slot[];
   people: Timed[][];
@@ -120,7 +122,7 @@ export function SourcesDial({
 
   function point(event: React.PointerEvent) {
     const at = locate(event.clientX, event.clientY);
-    onFocus(at.slot);
+    onFocus(at.slot !== null && people[at.slot].length ? at.slot : null);
     if (perDot > 1 || at.slot === null) return setNear(null);
     let best: { id: string; x: number; y: number } | null = null;
     let reach = 14;
@@ -141,9 +143,11 @@ export function SourcesDial({
     }
   };
 
-  // Scroll towards the dial to go in, away to go out. Past either end the page scrolls as usual.
+  // Trackpad pinch zoom, with a pause between levels.
   const wheel = useRef({ sum: 0, quietUntil: 0 });
   const zoomBy = useEffectEvent((event: WheelEvent) => {
+    // Leave ordinary page scrolling alone. Trackpad pinches send Ctrl+wheel.
+    if (!event.ctrlKey) return;
     const at = locate(event.clientX, event.clientY);
     if (at.radius > LABELS + 25) return;
     const inwards = event.deltaY < 0;
@@ -153,8 +157,7 @@ export function SourcesDial({
     if (!possible) return;
     event.preventDefault();
     state.sum = Math.sign(state.sum) === Math.sign(event.deltaY) ? state.sum + event.deltaY : event.deltaY;
-    // A trackpad pinch sends much smaller steps than a scroll.
-    if (Math.abs(state.sum) < (event.ctrlKey ? WHEEL_STEP / 6 : WHEEL_STEP)) return;
+    if (Math.abs(state.sum) < PINCH_STEP) return;
     state.sum = 0;
     state.quietUntil = event.timeStamp + WHEEL_REST;
     if (inwards) open(at.slot ?? busiest);
@@ -218,7 +221,7 @@ export function SourcesDial({
   return (
     <div
       ref={box}
-      className="@container relative mx-auto w-full max-w-[620px] touch-pan-y select-none"
+      className="@container relative mx-auto w-full max-w-[460px] touch-pan-y select-none"
       style={{ aspectRatio: `${HALF_W} / ${HALF_H}` }}
       onPointerDown={(event) => {
         if (event.pointerType !== "touch") return;
@@ -245,25 +248,25 @@ export function SourcesDial({
       <svg viewBox={`${-HALF_W} ${-HALF_H} ${HALF_W * 2} ${HALF_H * 2}`} className="absolute inset-0 h-full w-full overflow-visible" role="group" aria-label={`${viewTitle(view)}: ${total} ${total === 1 ? "person" : "people"}`}>
         <defs>
           <radialGradient id="dial-glow">
-            <stop offset="30%" stopColor="#0b3fde" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="#0b3fde" stopOpacity="0" />
+            <stop offset="30%" stopColor="var(--primary)" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
           </radialGradient>
         </defs>
         <circle r={OUTER + 60} fill="url(#dial-glow)" />
 
         {/* The ring of slices: turns and scales in as the period changes. */}
         <g key={`${view.level}-${view.start}`} className={cn("dial-ring", move && `dial-ring-${move}`)}>
-          <circle r={OUTER + 6} fill="none" stroke="var(--border)" />
-          <path d={ticks(0, Math.PI * 2)} stroke="var(--border)" fill="none" />
+          <circle r={OUTER + 6} fill="none" stroke="#3b424d" />
+          <path d={ticks(0, Math.PI * 2)} stroke="#3b424d" fill="none" />
           {slots.map((slot, index) => {
             const from = pointAt(index * step, INNER - 6);
             const to = pointAt(index * step, OUTER + 6);
-            return slots.length > 1 ? <line key={slot.start} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--border)" strokeOpacity={0.7} /> : null;
+            return slots.length > 1 ? <line key={slot.start} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#3b424d" strokeOpacity={0.7} /> : null;
           })}
           {focus !== null ? (
             <>
-              <path d={sector(focus * step, (focus + 1) * step, HUB + 3, OUTER + 6)} fill="#275bff" fillOpacity={0.09} />
-              <path d={ticks(focus * step, (focus + 1) * step)} stroke="#7c8cff" strokeWidth={1.5} fill="none" />
+              <path d={sector(focus * step, (focus + 1) * step - 0.001, HUB + 3, OUTER + 6)} fill="var(--primary-hover)" fillOpacity={0.09} />
+              <path d={ticks(focus * step, (focus + 1) * step)} stroke="#68a5ff" strokeWidth={1.5} fill="none" />
             </>
           ) : null}
           {slots.map((slot, index) => {
@@ -273,12 +276,12 @@ export function SourcesDial({
             // Around the clock only every third hour is named, plus the ones with people.
             if (deep && index % 3 !== 0 && !count) return null;
             return (
-              <text key={slot.start} x={at.x} y={at.y} textAnchor="middle" className="pointer-events-none" opacity={quiet ? 0.45 : 1}>
-                <tspan x={at.x} dy={count ? "-0.1em" : "0.35em"} className={cn("font-mono text-[19px] uppercase tracking-[0.06em] @lg:text-[14px] @2xl:text-[12px]", focus === index ? "fill-foreground" : count ? "fill-chrome" : "fill-muted-foreground")}>
-                  {slot.label}
+              <text key={slot.start} x={at.x} y={at.y} textAnchor="middle" className="pointer-events-none" opacity={quiet ? 0.65 : 1}>
+                <tspan x={at.x} dy={count ? "-0.1em" : "0.35em"} className={cn("font-mono text-[22px] uppercase tracking-[0.01em] @lg:text-[18px]", focus === index ? "fill-foreground" : count ? "fill-chrome" : "fill-muted-foreground")}>
+                  {deep ? slot.label.replace(" ", "") : slot.label}
                 </tspan>
                 {count ? (
-                  <tspan x={at.x} dy="1.25em" className="fill-foreground text-[22px] font-semibold @lg:text-[17px] @2xl:text-[15px]">
+                  <tspan x={at.x} dy="1.25em" className="fill-foreground text-[25px] font-semibold @lg:text-[21px]">
                     {written(count)}
                   </tspan>
                 ) : null}
@@ -299,7 +302,7 @@ export function SourcesDial({
                 className="dial-dot"
                 style={{ transform: `rotate(${at.angle}deg) translateY(${-at.radius}px) scale(${at.r})`, opacity: dot ? (lit(event) ? 1 : 0.13) : 0, transitionDelay: dot ? `${(index % 30) * 8}ms` : "0ms" }}
               >
-                <DotFill sources={event.sources} />
+                <DotFill sources={event.sources} colours={colours} />
               </g>
             );
           })}
@@ -307,11 +310,11 @@ export function SourcesDial({
         </g>
 
         {/* The hub, with the arc that turns to the slice in view. */}
-        <circle r={HUB} fill="var(--background)" stroke="var(--border)" />
+        <circle r={HUB} fill="var(--background)" stroke="#3b424d" />
         {total ? (
           <g className="dial-needle" style={{ transform: `rotate(${turn.at}deg)` }}>
-            <path d={`M ${arc(-step / 2 + 0.03, step / 2 - 0.03, HUB)}`} fill="none" stroke="#275bff" strokeWidth={3} strokeLinecap="round" />
-            <path d={`M 0 ${-(HUB + 9)} L -5 ${-(HUB + 2)} L 5 ${-(HUB + 2)} Z`} fill="#275bff" />
+            <path d={`M ${arc(-step / 2 + 0.03, step / 2 - 0.03, HUB)}`} fill="none" stroke="var(--primary-hover)" strokeWidth={3} strokeLinecap="round" />
+            <path d={`M 0 ${-(HUB + 9)} L -5 ${-(HUB + 2)} L 5 ${-(HUB + 2)} Z`} fill="var(--primary-hover)" />
           </g>
         ) : null}
 
@@ -329,7 +332,7 @@ export function SourcesDial({
             return (
               <path
                 key={slot.start}
-                d={slots.length > 1 ? sector(index * step, (index + 1) * step, HUB + 3, OUTER + 6) : ""}
+                d={sector(index * step, (index + 1) * step - 0.001, HUB + 3, OUTER + 6)}
                 fill="transparent"
                 role="button"
                 tabIndex={index === (focus ?? busiest) ? 0 : -1}
@@ -338,7 +341,7 @@ export function SourcesDial({
                 onFocus={(event) => event.currentTarget.matches(":focus-visible") && onFocus(index)}
                 onBlur={() => onFocus(null)}
                 onKeyDown={(event) => key(event, index)}
-                className={cn("outline-none focus-visible:stroke-[#7c8cff]", count ? "cursor-pointer" : "cursor-default")}
+                className={cn("outline-none focus-visible:stroke-[#68a5ff]", count ? "cursor-pointer" : "cursor-default")}
               />
             );
           })}
@@ -365,9 +368,9 @@ export function SourcesDial({
 
       {hovered && near ? (
         <div
-          className="popover-shadow pointer-events-none absolute z-10 w-max max-w-[15rem] border border-border bg-card px-3 py-2 text-xs"
+          className="popover-shadow pointer-events-none absolute z-10 w-max max-w-[55%] [overflow-wrap:anywhere] border border-border bg-card px-3 py-2 text-xs"
           style={{
-            left: `${Math.min(82, Math.max(18, ((near.x + HALF_W) / (HALF_W * 2)) * 100))}%`,
+            left: `${Math.min(72, Math.max(28, ((near.x + HALF_W) / (HALF_W * 2)) * 100))}%`,
             top: `${((near.y + HALF_H) / (HALF_H * 2)) * 100}%`,
             // Away from the centre, so it never covers the count.
             transform: `translate(-50%, ${near.y > 0 ? "18px" : "calc(-100% - 18px)"})`,
@@ -376,7 +379,7 @@ export function SourcesDial({
           <p className="font-medium text-foreground">{hovered.name ?? "Someone since removed"}</p>
           {hovered.sources.map((source) => (
             <p key={channelKey(source)} className="mt-1 flex items-start gap-1.5 text-chrome">
-              <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: groupOf(source.group).color }} />
+              <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colours.get(channelKey(source)) }} />
               <span>
                 {source.channel}
                 {source.detail ? <span className="text-muted-foreground"> · {source.detail}</span> : null}
@@ -393,15 +396,15 @@ export function SourcesDial({
 }
 
 // One colour, or a slice of each when they gave several answers.
-function DotFill({ sources }: { sources: Source[] }) {
-  if (sources.length < 2) return <circle r={1} fill={groupOf(sources[0]?.group ?? "other").color} />;
+export function DotFill({ sources, colours }: { sources: Source[]; colours: Map<string, string> }) {
+  if (sources.length < 2) return <circle r={1} fill={sources.length ? colours.get(channelKey(sources[0])) : groupOf("other").color} />;
   const share = (Math.PI * 2) / sources.length;
   return (
     <g>
       {sources.map((source, index) => {
         const from = { x: Math.sin(index * share).toFixed(3), y: (-Math.cos(index * share)).toFixed(3) };
         const to = { x: Math.sin((index + 1) * share).toFixed(3), y: (-Math.cos((index + 1) * share)).toFixed(3) };
-        return <path key={channelKey(source)} d={`M 0 0 L ${from.x} ${from.y} A 1 1 0 0 1 ${to.x} ${to.y} Z`} fill={groupOf(source.group).color} stroke="var(--background)" strokeWidth={0.16} />;
+        return <path key={channelKey(source)} d={`M 0 0 L ${from.x} ${from.y} A 1 1 0 0 1 ${to.x} ${to.y} Z`} fill={colours.get(channelKey(source))} stroke="var(--background)" strokeWidth={0.16} />;
       })}
     </g>
   );

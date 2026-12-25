@@ -42,7 +42,7 @@ function toEvents(people: PersonRow[], answers: AnswerRow[]): SourceEvent[] {
     const told = sourcesFromHeard(answer?.heard_from ?? person.heard_from);
     const sources = told.length ? told : sourcesFromNote(person.source);
     if (!sources.length) return [];
-    return [{ id: person.id, at: answer?.created_at ?? person.created_at, sources, name: person.full_name, selected: isSelected(person.rounds ?? []), hired: Boolean(person.hired_at) }];
+    return [{ id: person.id, at: answer?.created_at ?? person.created_at, sources, origin: told.length ? "form" : "team", name: person.full_name, selected: isSelected(person.rounds ?? []), hired: Boolean(person.hired_at) }];
   });
 }
 
@@ -56,7 +56,7 @@ export async function listSourceEvents(supabase: SupabaseClient<any>, workspaceI
   ]);
   const events = toEvents(people, answers);
   return {
-    events: [...events, ...archived.map((row) => ({ id: row.id, at: row.came_at, sources: row.sources, name: null, selected: row.selected, hired: row.hired }))],
+    events: [...events, ...archived.map((row) => ({ id: row.id, at: row.came_at, sources: row.sources, origin: "archive" as const, name: null, selected: row.selected, hired: row.hired }))],
     notAsked: people.length - events.length,
   };
 }
