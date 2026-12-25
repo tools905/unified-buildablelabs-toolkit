@@ -17,7 +17,9 @@ function plainText(line: string) {
   return line
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    // *italics*, but not the asterisks in "2 * 3 * 4" or "terms*".
+    .replace(/(?<![\w*])\*(?![\s*])([^*]+?)(?<!\s)\*(?![\w*])/g, "$1")
     .replace(/~~([^~]+)~~/g, "$1")
     .replace(/_([^_]+)_/g, "$1")
     .replace(/\s+/g, " ")
