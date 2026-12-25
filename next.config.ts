@@ -60,7 +60,13 @@ const nextConfig: NextConfig = {
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "X-Content-Type-Options", value: "nosniff" },
     ];
-    return ["/intake", "/intake/", "/intake.html"].map((source) => ({ source, headers: intakeHeaders }));
+    // Logos and brand pictures: the browser shows its own copy at once and checks for a newer one in the
+    // background, instead of asking about each of ~40 files on every visit.
+    const pictures = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }];
+    return [
+      ...["/intake", "/intake/", "/intake.html"].map((source) => ({ source, headers: intakeHeaders })),
+      ...["/app-icons/:file*", "/brand/:file*"].map((source) => ({ source, headers: pictures })),
+    ];
   },
 };
 

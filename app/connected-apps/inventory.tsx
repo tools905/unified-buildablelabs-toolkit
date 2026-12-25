@@ -18,7 +18,7 @@ function Logo({ app }: { app: PassApp }) {
     <span className={s.logo} data-brand={app.slug}>
       {/* Preserve each original favicon, including multi-size ICO files. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img alt="" width="36" height="36" src={BASE_PATH + "/app-icons/" + app.icon} />
+      <img alt="" width="36" height="36" loading="lazy" decoding="async" src={BASE_PATH + "/app-icons/" + app.icon} />
     </span>
   );
 }
