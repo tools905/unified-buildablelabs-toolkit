@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils/cn";
+import { emailDesign } from "@/lib/utils/newsletter-email-designs";
 import { renderNewsletterEmail } from "@/lib/utils/newsletter-list-email-template";
 import type { NewsletterEmailContent } from "@/lib/validation/newsletter-email-schema";
 
@@ -44,7 +45,7 @@ export function EmailPreview({ content, firstName, unsubscribeUrl }: { content: 
       {view === "text" ? (
         <pre className="h-[640px] overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs">{email.text}</pre>
       ) : (
-        <div className="overflow-x-auto bg-[#eceef2]">
+        <div className="overflow-x-auto" style={{ backgroundColor: emailDesign(content.design).background }}>
           <iframe
             title={`Email preview, ${view}`}
             srcDoc={email.html}

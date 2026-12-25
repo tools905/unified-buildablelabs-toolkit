@@ -1,3 +1,4 @@
+import { emailDesign, emailPicture } from "@/lib/utils/newsletter-email-designs";
 import { slugify } from "@/lib/utils/slugify";
 import { isWebUrl, type NewsletterEmailContent } from "@/lib/validation/newsletter-email-schema";
 
@@ -79,18 +80,29 @@ export function renderNewsletterEmail(
     .filter((item) => item.description.trim() && isWebUrl(item.url))
     .map((item) => ({ description: fill(item.description), url: track(item.url) }));
 
-  const linkStyle = "color:#0b3fde;text-decoration:underline;";
+  const design = emailDesign(content.design);
+  const linkStyle = `color:${design.accent};text-decoration:underline;`;
   const button = main
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td bgcolor="#0b3fde" style="background-color:#0b3fde;mso-padding-alt:14px 24px;"><a href="${escapeHtml(main.url)}" target="_blank" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;">Read the full post</a></td></tr></table>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td bgcolor="${design.accent}" style="background-color:${design.accent};mso-padding-alt:14px 24px;"><a href="${escapeHtml(main.url)}" target="_blank" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;">Read the full post</a></td></tr></table>`
     : "";
   const alsoOn = others.length
     ? `<p style="margin:16px 0 0;font-family:${FONT};font-size:14px;line-height:22px;color:#5b6270;">Also on ${others.map((link) => `<a href="${escapeHtml(link.url)}" target="_blank" style="${linkStyle}">${link.label}</a>`).join(" and ")}</p>`
     : "";
 
+  // The alt text is styled, because it is all people see until they allow pictures. Where the mail app can tell that
+  // someone asked for less motion, they get the still picture.
+  const banner = design.banner
+    ? `<tr><td bgcolor="${design.banner.background}" style="background-color:${design.banner.background};"><picture><source media="(prefers-reduced-motion: reduce)" srcset="${emailPicture(`${design.banner.name}-banner.png`)}"><img src="${emailPicture(`${design.banner.name}-banner.gif`)}" width="600" alt="${escapeHtml(design.banner.alt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;font-family:Georgia,serif;font-size:26px;line-height:36px;font-style:italic;text-align:center;color:${design.banner.color};"></picture></td></tr>`
+    : "";
+  const footerPicture = design.banner
+    ? `<tr><td style="font-size:0;line-height:0;"><img src="${emailPicture(`${design.banner.name}-footer.png`)}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>`
+    : "";
+
   const body = [
+    banner,
     row(
-      `<a href="${escapeHtml(home)}" target="_blank" style="font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;color:#0a0b0e;text-decoration:none;">BuildableLabs</a>`,
-      "28px 40px 20px",
+      `<a href="${escapeHtml(home)}" target="_blank" style="text-decoration:none;color:#0a0b0e;"><img src="${emailPicture("logo.png")}" width="40" height="40" alt="" style="display:inline-block;vertical-align:middle;border:0;"><span style="display:inline-block;vertical-align:middle;padding-left:8px;font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;color:#0a0b0e;">BuildableLabs</span></a>`,
+      "24px 40px 16px",
     ),
     row(htmlParagraphs(intro), "12px 40px 8px"),
     row(
@@ -109,10 +121,11 @@ export function renderNewsletterEmail(
       `<p style="margin:0;font-family:${FONT};font-size:16px;line-height:26px;color:#2b2f38;">${escapeHtml(author)}<br>BuildableLabs</p>`,
       "0 40px 36px",
     ),
-    `<tr><td class="px" bgcolor="#f5f6f8" style="padding:24px 40px;background-color:#f5f6f8;font-family:${FONT};font-size:13px;line-height:20px;color:#5b6270;">
-<a href="${escapeHtml(home)}" target="_blank" style="color:#5b6270;text-decoration:underline;">buildablelabs.com</a><br>
+    footerPicture,
+    `<tr><td class="px" bgcolor="${design.footer.background}" style="padding:24px 40px;background-color:${design.footer.background};font-family:${FONT};font-size:13px;line-height:20px;color:${design.footer.text};">
+<a href="${escapeHtml(home)}" target="_blank" style="color:${design.footer.text};text-decoration:underline;">buildablelabs.com</a><br>
 ${escapeHtml(RECEIVING_REASON)}<br>
-<a href="${escapeHtml(recipient.unsubscribeUrl)}" target="_blank" style="color:#5b6270;text-decoration:underline;">Unsubscribe</a>
+<a href="${escapeHtml(recipient.unsubscribeUrl)}" target="_blank" style="color:${design.footer.text};text-decoration:underline;">Unsubscribe</a>
 </td></tr>`,
   ]
     .filter(Boolean)
@@ -134,9 +147,9 @@ ${escapeHtml(RECEIVING_REASON)}<br>
 <title>${escapeHtml(subject)}</title>
 <style>@media only screen and (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}}</style>
 </head>
-<body style="margin:0;padding:0;background-color:#eceef2;-webkit-text-size-adjust:100%;">
+<body style="margin:0;padding:0;background-color:${design.background};-webkit-text-size-adjust:100%;">
 ${preheader}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eceef2" style="background-color:#eceef2;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${design.background}" style="background-color:${design.background};">
 <tr><td align="center" style="padding:24px 0;">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;text-align:left;word-break:break-word;">

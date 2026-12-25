@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMAIL_DESIGNS, type EmailDesignId } from "@/lib/utils/newsletter-email-designs";
 
 export const SUBJECT_WARN_LENGTH = 50;
 export const PREVIEW_TEXT_MAX = 90;
@@ -18,6 +19,7 @@ export type NewsletterEmailContent = {
   substack_url: string;
   reading_items: ReadingItem[];
   sign_off_name: string;
+  design: EmailDesignId;
 };
 
 // Drafts save half-finished, so this only limits sizes. newsletterEmailProblems() decides whether
@@ -34,6 +36,8 @@ export const updateNewsletterEmailSchema = z.object({
   substack_url: z.string().max(2000),
   reading_items: z.array(z.object({ description: z.string().max(300), url: z.string().max(2000) })).max(MAX_READING_ITEMS),
   sign_off_name: z.string().max(100),
+  // Optional, so a page opened before designs existed can still save.
+  design: z.enum(EMAIL_DESIGNS).optional(),
 });
 
 export type UpdateNewsletterEmailInput = z.input<typeof updateNewsletterEmailSchema>;

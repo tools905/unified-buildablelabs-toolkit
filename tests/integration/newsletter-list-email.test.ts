@@ -61,6 +61,7 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
     substack_url: "",
     reading_items: [],
     sign_off_name: "Ananya",
+    design: "classic" as const,
   });
 
   const reload = async (id: string) => (await emailService.getEmail(member, workspaceId, id))!;
@@ -186,6 +187,9 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
       await expect(start()).rejects.toThrow("test of this version");
       await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
       await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited" });
+      await expect(start()).rejects.toThrow("test of this version");
+      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
+      await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited", design: "christmas" });
       await expect(start()).rejects.toThrow("test of this version");
       await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
       await expect(start()).resolves.toBe(1);
