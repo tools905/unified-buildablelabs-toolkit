@@ -176,29 +176,30 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
   });
 
   describe("the Send button's rules", () => {
-    it("needs a test of the current version; any edit cancels it", async () => {
+    it("sends without a test, but notices when the current version hasn't had one", async () => {
       const list = await makeList([address("a")]);
       const { id } = await emailService.createEmail(member, workspaceId, userId, "Ananya");
       await emailService.updateEmail(member, id, content(list.id));
-      const start = async () => {
+      const isTested = async () => {
         const email = await reload(id);
-        return emailService.startSend(admin, email, userId, { version: email.content_version, recipients: 1 });
+        return email.tested_version === email.content_version;
       };
-      await expect(start()).rejects.toThrow("test of this version");
-      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
-      await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited" });
-      await expect(start()).rejects.toThrow("test of this version");
-      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
-      await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited", design: "christmas" });
-      await expect(start()).rejects.toThrow("test of this version");
-      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
-      await emailService.updateEmail(member, id, { ...content(list.id), intro: "Edited", design: "christmas", topic: "New topic" });
-      await expect(start()).rejects.toThrow("test of this version");
-      await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
-      await expect(start()).resolves.toBe(1);
+      expect(await isTested()).toBe(false);
+      for (const edit of [{ intro: "Edited" }, { design: "christmas" as const }, { topic: "New topic" }]) {
+        await emailService.sendTest(admin, await reload(id), userId, "tester@example.com", "");
+        expect(await isTested()).toBe(true);
+        await emailService.updateEmail(member, id, { ...content(list.id), ...edit });
+        expect(await isTested()).toBe(false);
+      }
+
+      const { content_version: version } = await reload(id);
+      await expect(emailService.startSend(admin, await reload(id), userId, { version: version - 1, recipients: 1 })).rejects.toThrow("changed since");
+      await expect(emailService.startSend(admin, await reload(id), userId, { version, recipients: 1 })).resolves.toBe(1);
+      const { data } = await admin.from("audit_logs").select("metadata").eq("entity_id", id).eq("action", "newsletter_email.send_started").single();
+      expect(data?.metadata).toMatchObject({ recipients: 1, tested: false });
     });
 
-    it("with a reviewer set, only a test to them alone unlocks it, and they are in CC on every email", async () => {
+    it("with a reviewer set, only a test to them counts, and they are in CC on every email", async () => {
       vi.stubEnv("NEWSLETTER_LIST_CC", "Reviewer@example.com");
       try {
         const list = await makeList([address("a"), address("b"), "reviewer@example.com"]);
@@ -207,10 +208,10 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
           const email = await reload(id);
           return emailService.startSend(admin, email, userId, { version: email.content_version, recipients: 3 });
         };
-        await expect(start()).rejects.toThrow("test of this version");
+        expect((await reload(id)).tested_version).toBeNull();
 
         const before = new Set(await readdir(outbox));
-        expect(await emailService.sendTest(admin, await reload(id), userId, "reviewer@example.com", "")).toMatchObject({ unlocks: true });
+        expect(await emailService.sendTest(admin, await reload(id), userId, "reviewer@example.com", "")).toMatchObject({ counts: true });
         const [file, ...others] = (await readdir(outbox)).filter((name) => !before.has(name));
         expect(others).toEqual([]);
         const test = JSON.parse(await readFile(path.join(outbox, file), "utf8"));
@@ -219,7 +220,7 @@ describe.skipIf(!local)("newsletter emails (database)", () => {
         expect(test.replyTo).toBe("reviewer@example.com");
 
         const several = await emailService.sendTest(admin, await reload(id), userId, "one@example.com, fail-permanent@example.com two@example.com", "");
-        expect(several).toMatchObject({ to: "one@example.com, two@example.com", unlocks: false });
+        expect(several).toMatchObject({ to: "one@example.com, two@example.com", counts: false });
         expect(several.failed).toContain("fail-permanent@example.com");
         await expect(emailService.sendTest(admin, await reload(id), userId, "one@example.com, nope", "")).rejects.toThrow("valid email");
         await expect(emailService.sendTest(admin, await reload(id), userId, "a@x.com b@x.com c@x.com d@x.com e@x.com f@x.com", "")).rejects.toThrow("5 people");
