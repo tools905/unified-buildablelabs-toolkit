@@ -58,10 +58,17 @@ export function reportClientError(kind: string, error: unknown, detail?: string)
   }
 }
 
+const SLOW_MS = 4000;
+
 export function safeAction<A extends unknown[], R>(action: (...args: A) => Promise<R>, name = action.name) {
   return async (...args: A): Promise<R | { ok: false; error: string }> => {
+    const started = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
-      return await action(...args);
+      const result = await action(...args);
+      // A save that took long is recorded too, so slow spots can be found without anyone reporting them.
+      const took = (typeof performance !== "undefined" ? performance.now() : Date.now()) - started;
+      if (took > SLOW_MS) reportClientError("slow", new Error(`${name} took ${Math.round(took / 100) / 10}s`), name);
+      return result;
     } catch (error) {
       if (isNavigation(error)) throw error;
       reportClientError("action", error, name);
