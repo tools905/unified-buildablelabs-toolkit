@@ -282,7 +282,7 @@ export function CandidateWorkspace({
                 ))}
               </select>
             </label>
-            <CopySubmissionLink key={current.id} code={candidate.reference_code} />
+            <CopySubmissionLink key={current.id} />
             {!gmailConnected ? (
               <p className="text-[11px] text-muted-foreground sm:col-span-2">These fill in by themselves from Gmail once it&apos;s connected (Emails, at the top of Talent Bank).</p>
             ) : null}

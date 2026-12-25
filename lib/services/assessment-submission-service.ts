@@ -6,7 +6,8 @@ import { isPublicRepo } from "@/lib/services/github-service";
 import { getPublicWorkspace } from "@/lib/services/newsletter-service";
 import type { AssessmentBrief } from "@/lib/utils/talent-claude";
 import { emailKey } from "@/lib/utils/talent";
-import { assessmentSubmissionSchema } from "@/lib/validation/talent-schema";
+import { assessmentSchemaFor } from "@/lib/validation/talent-schema";
+import { issueDocumentUploads, verifyDocuments } from "@/lib/services/assessment-files";
 
 // The stage-2 submission form (see migration 082): one public form for everyone. It is matched to a
 // candidate by their BL code, or else their email, and only while they're at the Assessment step. Whoever
@@ -30,6 +31,17 @@ async function withinLimit(admin: SupabaseClient<any>, { bucket, windowSeconds, 
 
 type Candidate = { id: string; email: string | null; reference_code: string };
 type Round = { id: string; candidate_id: string; assessment_brief: AssessmentBrief | null };
+
+export async function prepareAssessmentFiles(admin: SupabaseClient<any>, answers: unknown, files: unknown, ip: string | null) {
+  const parsed = assessmentSchemaFor(files).safeParse(answers);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check your answers." };
+  const allowed = (!ip || await withinLimit(admin, { bucket: `submit-upload-ip:${ip}`, windowSeconds: 3600, maxHits: SUBMIT_LIMITS.ipHour }))
+    && await withinLimit(admin, { bucket: "submit-upload-all:form", windowSeconds: 3600, maxHits: SUBMIT_LIMITS.allHour });
+  if (!allowed) return { ok: false, message: "Too many upload attempts. Please try again later." };
+  const workspace = await getPublicWorkspace(admin);
+  if (!workspace) throw new Error("No workspace to receive documents.");
+  return issueDocumentUploads(admin, workspace.id, parsed.data.email, files);
+}
 
 // Who sent this, if they're at the Assessment step. `confirmed` only when their own code came with it.
 export async function matchSender(admin: SupabaseClient<any>, workspaceId: string, email: string, code: string | null) {
@@ -61,13 +73,14 @@ export async function submitAssessment(
   answers: unknown,
   deps: {
     ip?: string | null;
+    documents?: unknown;
     workspaceId?: () => Promise<string | null>;
     withinLimit?: (limit: Limit) => Promise<boolean>;
     publicRepo?: typeof isPublicRepo;
     now?: () => Date;
   } = {},
 ) {
-  const parsed = assessmentSubmissionSchema.safeParse(answers);
+  const parsed = assessmentSchemaFor((deps.documents as { files?: unknown } | null)?.files).safeParse(answers);
   if (!parsed.success) return { ok: false as const, message: parsed.error.issues[0]?.message ?? "Check the form and try again." };
   const { name, email, code, repoUrl, videoUrl, promptsUrl, extraLinks, notes, brief } = parsed.data;
 
@@ -88,8 +101,23 @@ export async function submitAssessment(
 
   const workspaceId = await (deps.workspaceId ?? (async () => (await getPublicWorkspace(admin))?.id ?? null))();
   if (!workspaceId) throw new Error("No workspace to take submissions.");
+  const documents = deps.documents === undefined ? null : await verifyDocuments(admin, workspaceId, email, deps.documents);
+  if (deps.documents !== undefined && !documents) {
+    return { ok: false as const, message: "We couldn’t verify every document. Please try submitting again." };
+  }
+  const videos = documents?.primary.video ?? [];
+  const prompts = documents?.primary.prompts ?? [];
+  if ((!videoUrl && !videos.length) || (!promptsUrl && !prompts.length)) {
+    return { ok: false as const, message: "Include your demo and prompts as links or files." };
+  }
+  const links = [...extraLinks, ...(documents?.links ?? [])];
+  // Keep a share link as the main item when provided, otherwise the first
+  // file. Include every remaining upload for the hiring team in selection order.
+  for (const file of videos.slice(videoUrl ? 0 : 1)) links.push({ ...file, label: `Demo video · ${file.label}` });
+  for (const file of prompts.slice(promptsUrl ? 0 : 1)) links.push({ ...file, label: `Prompts · ${file.label}` });
   const match = await matchSender(admin, workspaceId, email, code);
   const { error } = await admin.from("talent_assessment_submissions").insert({
+    ...(documents ? { id: documents.id } : {}),
     workspace_id: workspaceId,
     candidate_id: match?.candidateId ?? null,
     round_id: match?.roundId ?? null,
@@ -99,9 +127,9 @@ export async function submitAssessment(
     confirmed: match?.confirmed ?? false,
     brief,
     repo_url: repoUrl,
-    video_url: videoUrl,
-    prompts_url: promptsUrl,
-    extra_links: extraLinks,
+    video_url: videoUrl || videos[0].url,
+    prompts_url: promptsUrl || prompts[0].url,
+    extra_links: links,
     notes,
   });
   if (error) throw error;

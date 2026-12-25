@@ -184,8 +184,8 @@ type FormSubmission = {
   confirmed: boolean;
   brief: AssessmentBrief | null;
   repo_url: string;
-  video_url: string;
-  prompts_url: string;
+  video_url: string | null;
+  prompts_url: string | null;
   extra_links: { label: string; url: string }[] | null;
   notes: string | null;
   created_at: string;

@@ -1,4 +1,4 @@
-// The stage-2 submission form: which links it takes, shared by the form and the server. The video and
+// The video and
 // prompts hosts are the ones Claude's scoring task can open (its network allowlist and
 // docs/claude/shared/scripts/review_media.py list the same ones), so change all three together.
 
@@ -53,6 +53,14 @@ function hostedProblem(value: string, hosts: string[], what: string, where: stri
 
 export const videoProblem = (value: string) => hostedProblem(value, VIDEO_HOSTS, "demo video", "Google Drive, YouTube or Loom");
 export const promptsProblem = (value: string) => hostedProblem(value, PROMPT_HOSTS, "prompts file", "Google Drive, Google Docs or GitHub");
+
+// Candidates can also share other HTTPS hosts for manual review. Keep the
+// automated reviewer and email matching on their existing host allowlists.
+export function assessmentLinkProblem(value: string) {
+  if (!value.trim()) return "Add a link or upload a file.";
+  const url = httpsUrl(value);
+  return url && (url.pathname !== "/" || url.search) ? null : "Enter a shareable HTTPS link to your work.";
+}
 
 export function extraLinkProblem({ url }: ExtraLink) {
   return httpsUrl(url) ? null : "Each extra link needs a full web address, like https://…";

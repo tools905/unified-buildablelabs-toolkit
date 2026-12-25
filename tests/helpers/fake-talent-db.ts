@@ -24,6 +24,7 @@ export function fakeTalentDb(seed: TalentSeed) {
     "talent_email_tasks",
     "talent_claude_reviews",
     "talent_assessment_submissions",
+    "assessment_upload_batches",
     "talent_email_templates",
   ]) {
     tables[name] = ((seed as Record<string, Row[] | undefined>)[name] ?? []).map((row) => ({ ...row }));
@@ -73,7 +74,7 @@ export function fakeTalentDb(seed: TalentSeed) {
       const matched = tables[table].filter((row) => filters.every((filter) => filter(row)));
       if (op === "delete") {
         tables[table] = tables[table].filter((row) => !matched.includes(row));
-        return { data: null, error: null };
+        return { data: returning ? matched : null, error: null };
       }
       if (op === "update") {
         for (const row of matched) Object.assign(row, patch);
@@ -120,6 +121,10 @@ export function fakeTalentDb(seed: TalentSeed) {
       },
       is(column: string, value: null) {
         filters.push((row) => (row[column] ?? null) === value);
+        return chain;
+      },
+      lte(column: string, value: string) {
+        filters.push((row) => row[column] != null && row[column] <= value);
         return chain;
       },
       gte(column: string, value: string) {

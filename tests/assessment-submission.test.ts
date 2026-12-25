@@ -110,6 +110,15 @@ describe("sending the form", () => {
     expect(db.tables.talent_assessment_submissions[0].confirmed).toBe(true);
   });
 
+  it("matches a submission from the public form with no code field", async () => {
+    const db = seed();
+    const answers: Partial<typeof form> = { ...form };
+    delete answers.code;
+    expect(await send(db, answers, deps)).toMatchObject({ candidateId: "c1" });
+    expect(db.tables.talent_assessment_submissions[0]).toMatchObject({ confirmed: false, sender_code: null });
+    expect(db.tables.talent_rounds[0].received_source).toBe("form");
+  });
+
   it("matches by email without a code, or with a wrong one, but doesn't call it confirmed", async () => {
     for (const code of ["", "BL-000000"]) {
       const db = seed();
@@ -260,20 +269,19 @@ describe("the form in the Assessment email", () => {
   const template = (body: string) => ({ talent_email_templates: [{ workspace_id: "w1", key: "assessment", fit_role: "any", subject: "Your assessment", body, cc: [], bcc: [] }] });
   const link = "https://www.buildablelabs.com/teams/submit";
 
-  it("fills {submit_link} once and adds their code", async () => {
+  it("fills {submit_link} without asking for a code", async () => {
     await prepareEmail(seed(template("Hi [Name], send it here: {submit_link}")).client, input);
-    expect(drafted()).toBe(`Hi TEST-Meera, send it here: ${link}\n\nYour code for the form: BL-AAA111`);
+    expect(drafted()).toBe(`Hi TEST-Meera, send it here: ${link}`);
   });
 
-  it("adds the link and code to a template that mentions neither", async () => {
+  it("adds the link and email instructions when the link is missing", async () => {
     await prepareEmail(seed(template("Hi [Name], here is your task.\n")).client, input);
-    expect(drafted()).toBe(`Hi TEST-Meera, here is your task.\n\nSubmit your work here: ${link}\nYour code for the form: BL-AAA111`);
+    expect(drafted()).toBe(`Hi TEST-Meera, here is your task.\n\nSubmit your work at ${link} using the email address you applied with.`);
   });
 
-  it("adds nothing when the template already has both", async () => {
-    await prepareEmail(seed(template("{submit_link} and BL-{reference}")).client, input);
-    expect(drafted()).toContain(link);
-    expect(drafted()).not.toContain("Submit your work here");
+  it("preserves explicit reference placeholders in custom templates", async () => {
+    await prepareEmail(seed(template("{submit_link} and {reference}")).client, input);
+    expect(drafted()).toBe(`${link} and BL-AAA111`);
   });
 
   it("leaves the placeholder visible when there's no link to give", () => {

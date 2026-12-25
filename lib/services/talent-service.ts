@@ -596,33 +596,41 @@ async function emailAdmins(admin: SupabaseClient<any>, workspaceId: string, appl
   );
 }
 
-// The daily cleanup: rejected people past their 60 days, with their files; and folders of
-// applications that were started but never sent (older than a day).
-export async function purgeTalent(admin: SupabaseClient<any>, now = new Date()) {
+// Only remove records still on the Rejected shelf when the delete runs.
+export async function purgeRejectedTalent(admin: SupabaseClient<any>, now = new Date()) {
   const cutoff = new Date(now.getTime() - REJECTED_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const { data: due, error } = await admin.from("talent_candidates").select("id, workspace_id").eq("shelf", "rejected").lte("rejected_at", cutoff).limit(200);
   if (error) throw error;
+  let removed = 0;
   for (const row of due ?? []) {
-    await removeFolder(admin, row.workspace_id, row.id);
     // Where they came from stays as a nameless count (see talent-sources-service). Deleting them on
     // time matters more, so it goes ahead even if that can't be read.
     const count = await countBeforeDeleting(admin, row.workspace_id, row.id).catch((countError) => {
       console.error("couldn't read a source count", countError);
       return [];
     });
-    const { error: deleteError } = await admin.from("talent_candidates").delete().eq("id", row.id);
+    const { data, error: deleteError } = await admin.from("talent_candidates").delete()
+      .eq("id", row.id).eq("workspace_id", row.workspace_id).eq("shelf", "rejected").lte("rejected_at", cutoff).select("id");
     if (deleteError) console.error("couldn't delete a rejected candidate", deleteError);
-    else await keepCount(admin, count);
+    if (!data?.length) continue;
+    removed++;
+    await removeFolder(admin, row.workspace_id, row.id);
+    await keepCount(admin, count);
   }
+  return removed;
+}
 
+export async function purgeTalent(admin: SupabaseClient<any>, now = new Date()) {
+  const rejectedRemoved = await purgeRejectedTalent(admin, now);
   let abandoned = 0;
   const { data: workspaces } = await admin.storage.from(TALENT_BUCKET).list("", { limit: 100 });
   for (const workspace of workspaces ?? []) {
     const { data: folders } = await admin.storage.from(TALENT_BUCKET).list(workspace.name, { limit: 1000 });
     const ids = (folders ?? []).map((folder) => folder.name).filter((name) => /^[0-9a-f-]{36}$/.test(name));
     if (!ids.length) continue;
-    const { data: known } = await admin.from("talent_candidates").select("id").in("id", ids);
-    const knownIds = new Set((known ?? []).map((row: { id: string }) => row.id));
+    const { data: known, error } = await admin.from("talent_candidates").select("id").in("id", ids);
+    if (error || !known) throw error ?? new Error("Could not check file ownership.");
+    const knownIds = new Set(known.map((row: { id: string }) => row.id));
     for (const id of ids.filter((candidateId) => !knownIds.has(candidateId))) {
       const { data: files } = await admin.storage.from(TALENT_BUCKET).list(`${workspace.name}/${id}`, { limit: 100 });
       const old = (files ?? []).every((file) => new Date(file.created_at ?? now).getTime() < now.getTime() - 24 * 60 * 60 * 1000);
@@ -632,7 +640,7 @@ export async function purgeTalent(admin: SupabaseClient<any>, now = new Date()) 
       }
     }
   }
-  return { rejectedRemoved: due?.length ?? 0, abandonedUploadsRemoved: abandoned };
+  return { rejectedRemoved, abandonedUploadsRemoved: abandoned };
 }
 
 // Folds a duplicate record (the same person twice, e.g. a form sent twice before duplicates were

@@ -67,8 +67,8 @@ export type AssessmentSubmission = {
   confirmed: boolean;
   brief: AssessmentBrief | null;
   repo_url: string;
-  video_url: string;
-  prompts_url: string;
+  video_url: string | null;
+  prompts_url: string | null;
   extra_links: { label: string; url: string }[];
   notes: string | null;
   created_at: string;
@@ -413,16 +413,14 @@ export async function prepareEmail(
   const templates = await listTemplates(supabase, input.workspaceId);
   const fit = (input.fit ?? candidate.fit_role ?? null) as FitRole | null;
   const template = pickTemplate(templates, input.key, fit);
-  // The Assessment email says where to submit and which code to give.
+  // The Assessment email says where to submit.
   const submitLink = input.key === "assessment" ? publicLink("/submit") : null;
   const person = { ...candidate, fit_role: fit, submit_link: submitLink };
   const subject = template ? fillTemplate(template.subject, person) : "";
   let text = template ? fillTemplate(template.body, person) : "";
   // A template written before the form existed mustn't send them without a way to submit.
-  if (submitLink) {
-    const code = `BL-${candidate.reference_code}`;
-    const missing = [text.includes(submitLink) ? null : `Submit your work here: ${submitLink}`, text.includes(code) ? null : `Your code for the form: ${code}`].filter(Boolean);
-    if (missing.length) text = `${text.trimEnd()}\n\n${missing.join("\n")}`.trimStart();
+  if (submitLink && !text.includes(submitLink)) {
+    text = `${text.trimEnd()}\n\nSubmit your work at ${submitLink} using the email address you applied with.`.trimStart();
   }
   const cc = template?.cc ?? [];
   const bcc = template?.bcc ?? [];

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Link2 } from "lucide-react";
+import { ExternalLink, Link2, Paperclip } from "lucide-react";
 import type { AssessmentSubmission } from "@/lib/services/talent-journey-service";
+import { DOCUMENT_ENDPOINT } from "@/lib/utils/assessment-files";
 import { publicLink } from "@/lib/utils/app-url";
 import { countedSubmission } from "@/lib/utils/assessment-submission";
 import { briefLabel } from "@/lib/utils/talent-claude";
@@ -26,12 +27,18 @@ export function SubmissionLinks({ submission }: { submission: Pick<AssessmentSub
   return (
     <>
       <ul className="mt-2 space-y-1">
-        {links.map((link, index) => (
+        {links.map((link, index) => link.url && (
           <li key={index}>
             <a href={link.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-primary-hover hover:underline">
-              <ExternalLink className="h-3 w-3 shrink-0" />
-              <span className="max-w-[45%] shrink-0 truncate text-foreground">{link.label}</span>
-              <span className="truncate">{link.url.replace(/^https:\/\//, "")}</span>
+              {link.url.startsWith(`${DOCUMENT_ENDPOINT}?`) ? (
+                <><Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{link.label}</span></>
+              ) : (
+                <>
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                  <span className="max-w-[45%] shrink-0 truncate text-foreground">{link.label}</span>
+                  <span className="truncate">{link.url.replace(/^https:\/\//, "")}</span>
+                </>
+              )}
             </a>
           </li>
         ))}
@@ -57,14 +64,14 @@ export function AssessmentSubmissionCard({ submissions, round, onConfirm, pendin
       {counted.confirmed ? null : (
         <div className="mt-1 text-amber-300">
           <p>
-            Sent without their code by “{counted.sender_name}” ({counted.sender_email}). If they also emailed work (a link or a file), that is scored instead until you confirm this.
+            Matched by email only. Submitted by “{counted.sender_name}” ({counted.sender_email}). If they also emailed work (a link or a file), that is scored instead until you confirm this.
           </p>
           <button type="button" disabled={pending} onClick={() => onConfirm(counted.id)} className="mt-1 underline underline-offset-2 hover:text-foreground disabled:opacity-50">
             It&apos;s really theirs
           </button>
         </div>
       )}
-      {newerIgnored ? <p className="mt-1 text-amber-300">A newer send without their code isn&apos;t counted.</p> : null}
+      {newerIgnored ? <p className="mt-1 text-amber-300">A newer submission needs confirmation before it can replace this one.</p> : null}
       {counted.brief ? (
         <p className="mt-1 text-muted-foreground">
           Assignment they picked: <span className="text-foreground">{briefLabel(counted.brief)}</span>
@@ -75,10 +82,10 @@ export function AssessmentSubmissionCard({ submissions, round, onConfirm, pendin
   );
 }
 
-// Where to send their work and the code to give, ready to paste into an email.
-export function CopySubmissionLink({ code }: { code: string }) {
+// Ready to paste into an invitation.
+export function CopySubmissionLink() {
   const [state, setState] = useState<string | null>(null);
-  const text = `Submit your work here: ${publicLink("/submit")}\nYour code for the form: BL-${code}`;
+  const text = `Submit your work at ${publicLink("/submit")} using the email address you applied with.`;
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -91,7 +98,7 @@ export function CopySubmissionLink({ code }: { code: string }) {
     <div className="sm:col-span-2">
       <button type="button" onClick={copy} className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
         <Link2 className="h-3.5 w-3.5" />
-        Copy submission link and code
+        Copy submission link
       </button>
       {state ? (
         <p role="status" className="mt-1 select-all whitespace-pre-wrap break-all text-muted-foreground">

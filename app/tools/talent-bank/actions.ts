@@ -12,6 +12,7 @@ import * as journey from "@/lib/services/talent-journey-service";
 import { disconnectGmail } from "@/lib/services/talent-gmail-service";
 import { attachSubmission, confirmSubmission, removeUnmatchedSubmission } from "@/lib/services/assessment-submission-service";
 import { requestAssessmentScore } from "@/lib/services/claude-review-trigger";
+import { cleanupAssessmentUploads } from "@/lib/services/assessment-cleanup";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TemplateKey, TemplateRole, Verdict } from "@/lib/utils/talent-journey";
 import type { FitRole, TalentShelf } from "@/lib/utils/talent";
@@ -54,8 +55,18 @@ export async function updateCandidateAction(candidateId: string, fields: Candida
   return run(({ supabase }) => talent.updateCandidate(supabase, candidateId, fields));
 }
 
+// Drain the jobs even if a follow-up (such as drafting the email) fails
+// after the database has already accepted a rejection.
+async function withRejectionCleanup<T>(workspaceId: string, candidateId: string, rejected: boolean, work: () => Promise<T>) {
+  try {
+    return await work();
+  } finally {
+    if (rejected) await cleanupAssessmentUploads(createAdminClient(), { workspaceId, candidateId });
+  }
+}
+
 export async function setShelfAction(candidateId: string, shelf: TalentShelf) {
-  return run(({ supabase }) => talent.setShelf(supabase, candidateId, shelf));
+  return run(({ supabase, workspace }) => withRejectionCleanup(workspace.id, candidateId, shelf === "rejected", () => talent.setShelf(supabase, candidateId, shelf)));
 }
 
 export async function deleteCandidateAction(candidateId: string) {
@@ -136,7 +147,8 @@ export async function importCandidatesAction(input: { source: string; people: sh
 // A decision about a candidate, always with a note; says which ready-made email goes with it.
 export async function decideAction(candidateId: string, verdict: Verdict, note: string, rating: number | null) {
   return run(async ({ supabase, user, workspace }) =>
-    journey.decide(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, verdict, note, rating }),
+    withRejectionCleanup(workspace.id, candidateId, verdict === "rejected", () =>
+      journey.decide(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, verdict, note, rating })),
   );
 }
 
@@ -202,7 +214,8 @@ export async function selectCandidateAction(candidateId: string, note: string) {
 }
 
 export async function unselectCandidateAction(candidateId: string, to: "in_process" | "rejected", note: string) {
-  return run(({ supabase, user, workspace }) => journey.unselectCandidate(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, to, note }));
+  return run(({ supabase, user, workspace }) => withRejectionCleanup(workspace.id, candidateId, to === "rejected", () =>
+    journey.unselectCandidate(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, to, note })));
 }
 
 // For actions that only read or prepare something (a file link, an export, an email draft): no redraw

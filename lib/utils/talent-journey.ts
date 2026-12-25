@@ -117,7 +117,7 @@ export const PLACEHOLDERS: { token: string; meaning: string }[] = [
   { token: "{role}", meaning: "The role they applied for" },
   { token: "{reference}", meaning: "Their reference, e.g. BL-7F3A2C" },
   { token: "{jd_link}", meaning: "The job descriptions page, jd.buildablelabs.com" },
-  { token: "{submit_link}", meaning: "The assessment submission form (added to the end of the Assessment email, with their code, if you leave it out)" },
+  { token: "{submit_link}", meaning: "The assessment submission form (added to the end of the Assessment email if you leave it out)" },
 ];
 
 type Person = { full_name: string; role: string | null; reference_code: string; fit_role?: FitRole | null; fit_role_other?: string | null; submit_link?: string | null };
