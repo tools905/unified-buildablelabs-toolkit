@@ -4,7 +4,8 @@
 2. Open a published post and press **Send**. The email is filled in from the post and can be edited.
 3. Choose the list. More people can be added here too.
 4. Not connected yet? The page asks for a **Gmail** account first. Newsletters go out from that address.
-5. Send the test to the person in CC, wait for their OK, then send to the list.
+5. Send a test to the person in CC and wait for their OK, then send to the list. The test is optional: without one for
+   the current version, the page says so and asks again before sending.
 
 Drafts, progress and history: `/tools/newsletter/emails` ("Email"), with the folders Drafts, Outbox and Sent. It also
 lists the emails to website subscribers. `/tools/newsletter/sends` now redirects there.
@@ -23,7 +24,7 @@ This is separate from the envelope icon, which emails a post to people who signe
 
 The Design box in the editor offers Classic, Christmas and New Year (`lib/utils/newsletter-email-designs.ts`). In season
 the page suggests one, but never picks it. "Use the … greeting" replaces the subject, preview text and intro, only when
-pressed. Changing the design counts as an edit, so the test has to be sent again.
+pressed. Changing the design counts as an edit, so the page says the new version is untested.
 
 Christmas is a magazine-style email ("The BuildableLabs Times"): masthead, story picture, topic and headline, snow down both
 sides and a greeting at the end. It goes out under that name, still from the sender's own address. Its pictures are
@@ -44,12 +45,12 @@ JSON files to `NEWSLETTER_LIST_OUTBOX_DIR` (default: a folder in the system temp
 only pretended, and every page says "Practice mode". Never set `live` in a local `.env`.
 
 A send belongs to the mode it was started in. A practice-mode machine connected to the live database leaves
-real sends alone, and a practice test doesn't unlock a live send.
+real sends alone, and a practice test doesn't count for a live send.
 
 | Variable | Needed for live | Meaning |
 |---|---|---|
 | `NEWSLETTER_LIST_DELIVERY` | yes | `live` or `simulate` |
-| `NEWSLETTER_LIST_CC` | yes | one address, in CC on every email; must get the test first |
+| `NEWSLETTER_LIST_CC` | yes | one address, in CC on every email; should get the test first |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | the Google app Talent Bank uses. Changing the secret means everyone connects again |
 | `NEXT_PUBLIC_APP_URL` | yes | unsubscribe links and Google's way back are built from it |
 | `NEWSLETTER_SITE_URL`, `NEWSLETTER_POST_PATH` | no | where the link to the post goes (shared with the website newsletter) |
@@ -69,10 +70,10 @@ or clicks.
 ## The person in CC
 
 Replies to every email go to this person too (`Reply-To`), and so does the envelope icon in the Christmas design.
-A test can go to up to 5 addresses at once; it has to include this person to unlock the send.
+A test can go to up to 5 addresses at once; it counts as tested once this person gets it.
 
 `NEWSLETTER_LIST_CC` is copied on every email, where the recipient can see it. Tests go to one address with nobody
-copied, and only a test sent to `NEWSLETTER_LIST_CC` unlocks the send. Nothing records their OK; ask them for it.
+copied, and only a test sent to `NEWSLETTER_LIST_CC` counts as this version being tested. Nothing records their OK; ask them for it.
 
 - They get one email per person on the list.
 - Their copy carries the recipient's own unsubscribe link. **If they click it, or use their mail app's unsubscribe
@@ -80,7 +81,7 @@ copied, and only a test sent to `NEWSLETTER_LIST_CC` unlocks the send. Nothing r
 
 ## How a send works
 
-1. `start_newsletter_email_send()` checks, under a lock, that this version was tested and the list is still the
+1. `start_newsletter_email_send()` checks, under a lock, that the email hasn't changed and the list is still the
    size that was confirmed. It adds one `newsletter_email_sends` row per person, leaving out anyone unsubscribed.
 2. `runNewsletterSend()` claims small batches with `claim_newsletter_email_sends()`, which hands each row to one
    worker and drops anyone who has unsubscribed since. A run lasts up to 45 seconds.
@@ -112,7 +113,7 @@ In practice mode, addresses starting `fail-permanent` or `fail-temporary` fail t
 
 ## Going live
 
-1. Apply `20261225060000_newsletter_list_emails.sql`, then `20261225120000_newsletter_email_designs.sql` and `20261225160000_newsletter_email_story_details.sql`, to the hosted project before deploying. `toolkit_app_url` and `toolkit_cron_secret` must
+1. Apply `20261225060000_newsletter_list_emails.sql`, then `20261225120000_newsletter_email_designs.sql`, `20261225160000_newsletter_email_story_details.sql` and `20261225180000_newsletter_test_optional.sql`, to the hosted project before deploying. `toolkit_app_url` and `toolkit_cron_secret` must
    be in Supabase Vault (the other cron jobs already use them).
 2. In the Google Cloud project from `docs/GMAIL_SETUP.md`:
    - **Data Access**: add the scope `.../auth/gmail.send`.

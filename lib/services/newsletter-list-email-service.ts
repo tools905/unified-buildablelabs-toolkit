@@ -333,9 +333,9 @@ export async function sendTest(
   }
   if (!sent.length) throw new NewsletterProblem(failed ?? "The test didn't send.");
 
-  // With a reviewer set, a test to anyone else is fine but doesn't unlock the send.
+  // With a reviewer set, only a test they got counts as this version being tested.
   const outcome = { to: sent.join(", "), failed, version: email.content_version };
-  if (reviewer && !sent.includes(reviewer)) return { ...outcome, unlocks: false };
+  if (reviewer && !sent.includes(reviewer)) return { ...outcome, counts: false };
 
   const { error } = await admin
     .from("newsletter_emails")
@@ -343,7 +343,7 @@ export async function sendTest(
     .eq("id", email.id)
     .eq("status", "draft");
   if (error) throw error;
-  return { ...outcome, unlocks: true };
+  return { ...outcome, counts: true };
 }
 
 // The database function re-checks everything under a lock; this only words the refusals.
@@ -371,7 +371,11 @@ export async function startSend(
     action: "newsletter_email.send_started",
     entityType: "newsletter_email",
     entityId: email.id,
-    metadata: { recipients: data, simulated: isSimulatedDelivery() },
+    metadata: {
+      recipients: data,
+      simulated: isSimulatedDelivery(),
+      tested: email.tested_version === expected.version && email.tested_simulated === isSimulatedDelivery(),
+    },
   });
   return data as number;
 }

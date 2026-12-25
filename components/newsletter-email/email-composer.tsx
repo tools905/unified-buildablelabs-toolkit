@@ -75,7 +75,7 @@ export function EmailComposer({
   lists: NewsletterListStats[];
   initialContacts: PreviewContact[];
   userEmail: string;
-  // Copied on every email, and has to get the test before the list does.
+  // Copied on every email, and the person who should see a test before the list does.
   reviewer: string | null;
   // The connected Gmail address, or null when there is none yet.
   sender: string | null;
@@ -206,7 +206,7 @@ export function EmailComposer({
       if (dirty && (await save(values)) === null) return;
       const result = await sendTestAction(email.id, testTo, firstName);
       if (result.ok) {
-        if (result.data.unlocks) setTestedVersion(result.data.version);
+        if (result.data.counts) setTestedVersion(result.data.version);
         setTestResult({ ok: !result.data.failed, message: [`Test sent to ${result.data.to}.`, result.data.failed].filter(Boolean).join(" ") });
       } else setTestResult({ ok: false, message: result.error });
     });
@@ -221,10 +221,12 @@ export function EmailComposer({
     const listId = values.list_id;
     setSendError(null);
     startSending(async () => {
+      const saved = dirty ? await save(values) : version;
+      if (saved === null) return;
       const result = await recipientCountAction(listId);
       if (!result.ok) setSendError(result.error);
       else if (!result.data.recipients) setSendError("Nobody on this list can be emailed.");
-      else setConfirm({ ...result.data, version });
+      else setConfirm({ ...result.data, version: saved });
     });
   }
 
@@ -241,7 +243,13 @@ export function EmailComposer({
   const { label: designLabel, greeting, edition } = emailDesign(values.design);
   const greetingUsed =
     !greeting || (values.subject === greeting.subject && values.preview_text === greeting.preview_text && values.intro === greeting.intro);
-  const whyNotSend = problems[0] ?? (!list ? "Choose a list." : !tested ? reviewer ? `Send ${reviewer} a test of this version first.` : "Send yourself a test of this version first." : null);
+  const whyNotSend = problems[0] ?? (!list ? "Choose a list." : null);
+  // Advice only: sending without a test is allowed.
+  const untested = tested
+    ? null
+    : testedVersion === null
+      ? `${reviewer ? `${reviewer} hasn't been sent a test of this email` : "No test of this email has been sent"}.`
+      : `This email was edited after the last test${reviewer ? ` to ${reviewer}` : ""}.`;
   const linkNote = (url: string) =>
     url.trim() && !isWebUrl(url) ? { note: "Use the full address, starting with https://", noteTone: "error" as const } : {};
 
@@ -438,7 +446,7 @@ export function EmailComposer({
                 </div>
               </details>
               <GmailAccount sender={sender} result={gmailResult} onConnect={() => void connect()} />
-              <Field label="Send the test to" note={`Put a comma between addresses, up to 5. Only they get the test.${reviewer ? ` It has to go to ${reviewer} before the list.` : ""}`}>
+              <Field label="Send the test to" note={`Put a comma between addresses, up to 5. Only they get the test.${reviewer ? ` A test is optional, but it's best to send ${reviewer} one first.` : ""}`}>
                 {(field) => <Input {...field} inputMode="email" autoComplete="off" value={testTo} onChange={(e) => setTestTo(e.target.value)} />}
               </Field>
               <Button type="button" variant="outline" onClick={sendTest} disabled={testing}>
@@ -458,9 +466,7 @@ export function EmailComposer({
                 </Button>
                 <p id="send-note" className="text-sm text-muted-foreground">
                   {(sender ? whyNotSend : "Connect your Gmail account to send.") ??
-                    (reviewer
-                      ? `${reviewer} was sent this version. Wait for their OK before sending. Any edit means testing again.`
-                      : "This version has been tested. Any edit means testing again.")}
+                    (untested ? `${untested} You can still send it.` : reviewer ? `${reviewer} was sent a test of this version.` : "This version has been tested.")}
                 </p>
                 {earlierSend ? (
                   <p className="text-sm text-amber-400">
@@ -504,6 +510,7 @@ export function EmailComposer({
         onCancel={() => setConfirm(null)}
       >
         <p>{simulated ? "Practice mode: nothing will be delivered." : "Emails start going out straight away and can't be called back."}</p>
+        {untested ? <p className="mt-2 break-words text-amber-400">{untested}</p> : null}
         {sender ? <p className="mt-2 break-words">From {sender}.</p> : null}
         {earlierSend ? (
           <p className="mt-2 text-amber-400">
