@@ -587,11 +587,33 @@ grant execute on function public.start_newsletter_email_send(uuid, uuid, integer
 grant execute on function public.claim_newsletter_email_sends(uuid, uuid, integer) to service_role;
 
 -- Every minute, carry on any send that is under way. The app is only called when there is one.
+-- The shared Vault URL still names the older deployment, which uses another database, so that one is swapped
+-- for the live host, as in 20261225031629_product_pass_origin.sql.
 select cron.schedule(
   'toolkit-newsletter-list-send',
   '* * * * *',
-  $$select public.invoke_toolkit_cron('/api/cron/newsletter-send')
-    where exists (select 1 from public.newsletter_emails where status = 'sending');$$
+  $job$
+  select case
+    when rtrim(base.decrypted_secret, '/') = 'https://unified-buildablelabs-toolkit.vercel.app'
+    then (
+      select net.http_post(
+        url := 'https://unified-buildablelabs-toolkit-mu.vercel.app/teams/api/cron/newsletter-send',
+        headers := jsonb_build_object('Authorization', 'Bearer ' || decrypted_secret, 'Content-Type', 'application/json'),
+        body := '{}'::jsonb,
+        timeout_milliseconds := 60000
+      ) as request_id from vault.decrypted_secrets where name = 'toolkit_cron_secret'
+    )
+    else public.invoke_toolkit_cron(
+      case when right(rtrim(base.decrypted_secret, '/'), 6) = '/teams'
+        then '/api/cron/newsletter-send'
+        else '/teams/api/cron/newsletter-send'
+      end
+    )
+  end as request_id
+  from vault.decrypted_secrets base
+  where base.name = 'toolkit_app_url'
+    and exists (select 1 from public.newsletter_emails where status = 'sending');
+  $job$
 );
 
 -- down migration:

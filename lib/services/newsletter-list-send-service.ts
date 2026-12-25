@@ -10,7 +10,7 @@ import type { NewsletterEmailContent } from "@/lib/validation/newsletter-email-s
 
 // The background sender. A run works for under a minute, so it fits in one serverless call; the
 // every-minute cron job starts the next one until everyone is done. Runs can overlap or die at any
-// point: claim_newsletter_email_sends() (migration 083) decides who gets which row.
+// point: claim_newsletter_email_sends() (migration 20261225060000) decides who gets which row.
 
 export const MAX_RETRIES = 3;
 const RETRY_DELAYS_SECONDS = [5, 30, 120];

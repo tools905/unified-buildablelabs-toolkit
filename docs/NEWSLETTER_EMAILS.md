@@ -9,7 +9,7 @@
 Drafts, progress and history: `/tools/newsletter/emails` ("Emails to client lists").
 
 This is separate from the envelope icon and *Sends*, which email a post to people who signed up on the website
-(`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 083).
+(`newsletter-send-service.ts`, through Resend). One unsubscribe covers both (triggers in migration 20261225060000).
 
 ## Practice mode and live mode
 
@@ -83,7 +83,7 @@ In practice mode, addresses starting `fail-permanent` or `fail-temporary` fail t
 
 ## Going live
 
-1. Apply `083_newsletter_list_emails.sql` to the hosted project. `toolkit_app_url` and `toolkit_cron_secret` must
+1. Apply `20261225060000_newsletter_list_emails.sql` to the hosted project. `toolkit_app_url` and `toolkit_cron_secret` must
    be in Supabase Vault (the other cron jobs already use them).
 2. In the Google Cloud project from `docs/GMAIL_SETUP.md`:
    - **Data Access**: add the scope `.../auth/gmail.send`.
