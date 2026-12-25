@@ -37,11 +37,14 @@ const nextConfig: NextConfig = {
   // These pages were folded into the Dashboard (the full tool catalog and the admin overview) or
   // removed. Old links and bookmarks land on the Dashboard instead of a 404.
   async redirects() {
-    return ["/tools", "/admin", "/admin/settings", "/admin/tools"].map((source) => ({
+    const folded = ["/tools", "/admin", "/admin/settings", "/admin/tools"].map((source) => ({
       source,
       destination: "/dashboard",
       permanent: false,
     }));
+    // The application form's address used to end in a key (/apply/FDdx…). Links already shared, like
+    // the ones on the careers page, go to the plain address.
+    return [...folded, { source: "/apply/:key", destination: "/apply", permanent: false }];
   },
   // The public event form is one plain page (public/intake.html), so it loads fast on a phone and
   // works the same at /teams/intake and at buildablelabs.com/intake (the website rewrites there).
