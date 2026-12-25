@@ -100,7 +100,7 @@ describe("optional assessment documents", () => {
 });
 
 describe("required assessment attachments", () => {
-  const video = { kind: "video", name: "Demo.MOV", type: "video/quicktime", size: 310 * 1024 ** 2 };
+  const video = { kind: "video", name: "Demo.MOV", type: "video/quicktime", size: 48 * 1024 ** 2 };
   const prompts = { kind: "prompts", name: "Prompts.md", type: "text/markdown", size: 123 };
   it.each([[true, true], [false, true], [true, false], [false, false]])("accepts a video URL (%s) and prompts URL (%s) independently alongside uploads", async (withVideo, withPrompts) => {
     const { client, tables, storage } = setup();

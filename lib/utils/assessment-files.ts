@@ -53,7 +53,7 @@ export function documentProblem(files: DocumentInfo[]) {
     }
     if (name.length > 255 || /[\\/\p{Cc}]/u.test(name)) return "Rename the file and try again.";
     if (!Number.isSafeInteger(size) || size < 1) return "Choose a file that isn’t empty.";
-    const max = kind === "video" ? 500 * 1024 ** 2 : kind === "prompts" ? 50 * 1024 ** 2 : MAX_FILE_BYTES;
+    const max = kind === "extra" ? MAX_FILE_BYTES : 50 * 1024 ** 2;
     if (size > max) return `This file is over ${max / 1024 ** 2} MB. Choose a smaller file or share a link.`;
   }
   return null;

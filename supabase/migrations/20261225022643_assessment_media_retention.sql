@@ -1,6 +1,6 @@
 -- Assessment uploads have a different lifecycle and size limit from resumes.
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
-values ('assessment-media', 'assessment-media', false, 524288000, array[
+values ('assessment-media', 'assessment-media', false, 52428800, array[
   'video/mp4','video/quicktime','video/webm','video/x-m4v','video/x-matroska','video/x-msvideo',
   'video/mpeg','video/3gpp','video/x-ms-wmv','video/ogg',
   'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
