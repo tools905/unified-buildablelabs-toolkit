@@ -13,11 +13,13 @@ import { requireDefaultWorkspace } from "@/modules/core/workspace/default-worksp
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 
 // Admins only: members get "not found", as if the tool didn't exist.
-export default async function TalentBankPage() {
+// ?open=<candidate> opens that person's record (the Sources page links here).
+export default async function TalentBankPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   await requireEnabledTool("talent-bank");
   const { supabase, user } = await requireUser("/tools/talent-bank");
   const workspace = await requireDefaultWorkspace(supabase, user.id);
   if (!(await isWorkspaceAdmin(workspace.id, user.id, supabase))) notFound();
+  const { open } = await searchParams;
   const [candidates, link, templates, gmail, unmatched] = await Promise.all([
     listCandidates(supabase, workspace.id),
     getFormLink(supabase, workspace.id),
@@ -49,6 +51,7 @@ export default async function TalentBankPage() {
       />
       <TalentBank
         candidates={candidates}
+        initialOpen={typeof open === "string" ? open : null}
         workspaceId={workspace.id}
         formLink={link}
         applyBase={publicLink("/apply/")}

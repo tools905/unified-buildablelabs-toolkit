@@ -517,3 +517,61 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     animation: none;
   }
 }
+
+/* Talent Bank Sources: the dial. Dots travel to their place in the new period, the ring of slices
+   scales in when zooming and turns when moving to the next or previous period, and the arc on the
+   hub swings to the slice in view. */
+.dial-dot {
+  transition: transform 900ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity 450ms ease;
+}
+.dial-needle {
+  transition: transform 520ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.dial-ring {
+  transform-origin: 0 0;
+}
+.dial-ring-in {
+  animation: dial-ring-in 700ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.dial-ring-out {
+  animation: dial-ring-out 700ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.dial-ring-next {
+  animation: dial-ring-next 700ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.dial-ring-prev {
+  animation: dial-ring-prev 700ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+@keyframes dial-ring-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes dial-ring-out {
+  from {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+@keyframes dial-ring-next {
+  from {
+    opacity: 0;
+    transform: rotate(40deg);
+  }
+}
+@keyframes dial-ring-prev {
+  from {
+    opacity: 0;
+    transform: rotate(-40deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial-dot,
+  .dial-needle {
+    transition: none;
+  }
+  .dial-ring {
+    animation: none;
+  }
+}

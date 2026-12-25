@@ -37,8 +37,10 @@ export function TalentBank({
   gmail,
   mailAccount,
   unmatched,
+  initialOpen = null,
 }: {
   candidates: TalentCandidate[];
+  initialOpen?: string | null;
   workspaceId: string;
   formLink: { token: string; active: boolean } | null;
   applyBase: string;
@@ -51,7 +53,7 @@ export function TalentBank({
   const [fit, setFit] = useState<FitRole | "unset" | "">("");
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "cards">("list");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [dialog, setDialog] = useState<"add" | "link" | "import" | "emails" | "unmatched" | null>(null);
   // Back from Google after connecting Gmail: say how it went, once.
   const [gmailNotice, setGmailNotice] = useState<string | null>(null);

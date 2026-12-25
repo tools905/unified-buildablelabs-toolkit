@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail, PRODUCT_NAME } from "@/lib/services/email-service";
 import { getAppLink } from "@/lib/utils/app-url";
 import { ACCEPTED_FILES, emailKey, phoneKey, MAX_FILE_BYTES, MAX_WORK_FILES, REJECTED_KEEP_DAYS, RESUME_TYPES, storageName, type FitRole, type TalentShelf } from "@/lib/utils/talent";
+import { countBeforeDeleting, keepCount } from "@/lib/services/talent-sources-service";
 import type { HeardFrom } from "@/lib/utils/talent-heard";
 import { isSelected, type StageRound, type TemplateKey } from "@/lib/utils/talent-journey";
 import { candidateSchema, applicationSchema, type CandidateInput } from "@/lib/validation/talent-schema";
@@ -597,7 +598,15 @@ export async function purgeTalent(admin: SupabaseClient<any>, now = new Date()) 
   if (error) throw error;
   for (const row of due ?? []) {
     await removeFolder(admin, row.workspace_id, row.id);
-    await admin.from("talent_candidates").delete().eq("id", row.id);
+    // Where they came from stays as a nameless count (see talent-sources-service). Deleting them on
+    // time matters more, so it goes ahead even if that can't be read.
+    const count = await countBeforeDeleting(admin, row.workspace_id, row.id).catch((countError) => {
+      console.error("couldn't read a source count", countError);
+      return [];
+    });
+    const { error: deleteError } = await admin.from("talent_candidates").delete().eq("id", row.id);
+    if (deleteError) console.error("couldn't delete a rejected candidate", deleteError);
+    else await keepCount(admin, count);
   }
 
   let abandoned = 0;

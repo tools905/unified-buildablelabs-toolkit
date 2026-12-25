@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Newspaper,
   QrCode,
+  Radar,
   Plug,
   Settings,
   Share2,
@@ -108,7 +109,10 @@ const toolNav: Array<{
   {
     match: ["/tools/talent-bank"],
     title: "Talent Bank",
-    items: [{ href: "/tools/talent-bank", label: "Candidates", icon: UserSearch, exact: true, adminOnly: true }],
+    items: [
+      { href: "/tools/talent-bank", label: "Candidates", icon: UserSearch, exact: true, adminOnly: true },
+      { href: "/tools/talent-bank/sources", label: "Sources", icon: Radar, adminOnly: true },
+    ],
   },
   {
     match: ["/tools/event-intake"],
