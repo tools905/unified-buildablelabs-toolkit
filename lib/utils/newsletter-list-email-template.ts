@@ -116,7 +116,7 @@ function editionTable({ design, edition, ...parts }: EditionParts) {
     `<tr><td class="pad" style="padding:23px 32px 22px;">
 ${kicker ? `<p style="margin:0 0 7px;font:700 11px/17px ${SANS};letter-spacing:1.8px;text-transform:uppercase;color:#94443a;">${kicker}</p>` : ""}
 <h1 class="hed" style="margin:0 0 13px;font:600 42px/46px ${DISPLAY};letter-spacing:-1.25px;color:#173940;">${escapeHtml(parts.title)}</h1>
-${htmlParagraphs(parts.excerpt, text)}
+${htmlParagraphs(parts.excerpt, text).replace("font-size:16px;line-height:25px", "font-size:17px;line-height:26px")}
 ${
   parts.storyUrl
     ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td bgcolor="${design.accent}" style="background-color:${design.accent};border-radius:5px;mso-padding-alt:12px 19px;"><a href="${escapeHtml(parts.storyUrl)}" target="_blank" style="display:inline-block;padding:12px 19px;font:700 15px/21px ${SANS};text-decoration:none;color:#ffffff;">${escapeHtml(parts.buttonLabel)} &nbsp;&rarr;</a></td></tr></table>`
@@ -129,7 +129,7 @@ ${parts.alsoOn}
       parts.contactEmail ? icon(`mailto:${parts.contactEmail}?subject=${encodeURIComponent(`Hello from the ${edition.label}`)}`, "times-email.png", "Email us") : ""
     }<td align="right" valign="middle" style="font:600 17px/23px ${DISPLAY};color:#173940;">The BuildableLabs Team</td></tr></table></td></tr>`,
     `<tr><td bgcolor="${edition.rail}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="${file("greeting.png")}"><img src="${file("greeting.gif")}" width="624" alt="${escapeHtml(edition.alt)}" style="display:block;width:100%;height:auto;border:0;color:#ffffff;background-color:${edition.rail};font:italic 26px/60px Georgia,serif;text-align:center;"></picture></td></tr>`,
-    `<tr><td class="pad" style="padding:13px 32px 16px;font:12px/18px ${SANS};color:${design.footer.text};">${escapeHtml(RECEIVING_REASON)} You can <a href="${escapeHtml(parts.unsubscribeUrl)}" target="_blank" style="color:#315258;text-decoration:underline;">unsubscribe from ${escapeHtml(edition.sender)}</a> anytime.</td></tr>`,
+    `<tr><td class="pad" style="padding:13px 32px 16px;font:12px/18px ${SANS};color:${design.footer.text};">You can <a href="${escapeHtml(parts.unsubscribeUrl)}" target="_blank" style="color:#315258;text-decoration:underline;">unsubscribe from ${escapeHtml(edition.sender)}</a> anytime.</td></tr>`,
   ];
 
   return {
