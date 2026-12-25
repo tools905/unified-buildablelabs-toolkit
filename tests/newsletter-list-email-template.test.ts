@@ -118,7 +118,7 @@ describe("renderNewsletterEmail", () => {
       expect(edition().html).toContain('href="mailto:hello@example.com?subject=Hello%20from%20the%20Christmas%20edition"');
       expect(edition({}, null).html).not.toContain("mailto:");
       expect(hrefs(edition().html)).toContain(unsubscribeUrl);
-      expect(edition().html).toContain("ve worked with BuildableLabs.");
+      expect(edition().html).toContain("unsubscribe from The BuildableLabs Times</a> anytime.");
     });
 
     it("leaves out what is blank, and keeps the intro when there is one", () => {
