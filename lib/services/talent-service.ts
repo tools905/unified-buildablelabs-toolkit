@@ -227,13 +227,12 @@ export async function getFormLink(supabase: SupabaseClient<any>, workspaceId: st
 
 const newToken = () => randomBytes(9).toString("base64url");
 
-// Turns the link on (making one the first time) or off. `fresh` replaces it with a new one, so the old
-// link stops working.
-export async function setFormLink(supabase: SupabaseClient<any>, workspaceId: string, userId: string, change: { active?: boolean; fresh?: boolean }) {
+// Turns the application form on (the first time, making its key) or off.
+export async function setFormLink(supabase: SupabaseClient<any>, workspaceId: string, userId: string, change: { active?: boolean }) {
   const current = await getFormLink(supabase, workspaceId);
   const row = {
     workspace_id: workspaceId,
-    token: !current || change.fresh ? newToken() : current.token,
+    token: current?.token ?? newToken(),
     active: change.active ?? current?.active ?? true,
     updated_by: userId,
     updated_at: new Date().toISOString(),
@@ -243,7 +242,14 @@ export async function setFormLink(supabase: SupabaseClient<any>, workspaceId: st
   return row;
 }
 
-// For the public form (service role): the workspace whose link this is, if it's on.
+// For the public form at /apply (service role): the key its requests use, if applications are on.
+export async function currentFormToken(admin: SupabaseClient<any>) {
+  const { data, error } = await admin.from("talent_form_links").select("token").eq("active", true).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  return (data?.token as string | undefined) ?? null;
+}
+
+// For the form's requests (service role): the workspace whose key this is, if it's on.
 export async function findOpenLink(admin: SupabaseClient<any>, token: string) {
   if (!/^[A-Za-z0-9_-]{8,40}$/.test(token)) return null;
   const { data } = await admin.from("talent_form_links").select("workspace_id, active").eq("token", token).maybeSingle();

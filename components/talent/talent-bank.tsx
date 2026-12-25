@@ -32,7 +32,7 @@ export function TalentBank({
   candidates,
   workspaceId,
   formLink,
-  applyBase,
+  applyUrl,
   templates,
   gmail,
   mailAccount,
@@ -43,7 +43,7 @@ export function TalentBank({
   initialOpen?: string | null;
   workspaceId: string;
   formLink: { token: string; active: boolean } | null;
-  applyBase: string;
+  applyUrl: string;
   templates: EmailTemplate[];
   gmail: GmailStatus;
   mailAccount: string | null;
@@ -377,7 +377,7 @@ export function TalentBank({
         />
       ) : null}
       {dialog === "add" ? <CandidateForm workspaceId={workspaceId} onClose={() => setDialog(null)} /> : null}
-      {dialog === "link" ? <FormLinkDialog link={formLink} applyBase={applyBase} onClose={() => setDialog(null)} /> : null}
+      {dialog === "link" ? <FormLinkDialog link={formLink} applyUrl={applyUrl} onClose={() => setDialog(null)} /> : null}
       {dialog === "import" ? <ImportDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "emails" ? <EmailTemplatesDialog templates={templates} gmail={gmail} onClose={() => setDialog(null)} /> : null}
     </div>

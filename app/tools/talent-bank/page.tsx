@@ -54,7 +54,7 @@ export default async function TalentBankPage({ searchParams }: { searchParams: P
         initialOpen={typeof open === "string" ? open : null}
         workspaceId={workspace.id}
         formLink={link}
-        applyBase={publicLink("/apply/")}
+        applyUrl={publicLink("/apply")}
         templates={templates}
         gmail={{ configured: isGmailConfigured(), email: gmail?.email ?? null, lastSyncedAt: gmail?.last_synced_at ?? null, error: gmail?.last_error ?? null, redirectUri: gmailRedirectUri(), drafts: Boolean(gmail?.scopes?.includes("gmail.compose")) }}
         mailAccount={gmail?.email ?? user.email ?? null}

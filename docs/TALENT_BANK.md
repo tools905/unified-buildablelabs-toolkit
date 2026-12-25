@@ -9,8 +9,8 @@ rules all check for admin).
   for good 60 days after rejecting (daily cleanup, `/api/cron/content-cleanup`).
 - **Add by hand:** drop a resume (PDF is read and fills in name, email, phone, LinkedIn, role, city
   for checking), add links, work files and notes. Only the name is required.
-- **Application link:** one shared link per workspace, on/off, replaceable. The public form
-  (`/apply/<token>`) collects name, email, phone, role, city, LinkedIn, resume, work links/files, two
+- **Application link:** one shared link per workspace, on/off. The public form
+  (`/apply`; older `/apply/<key>` links forward to it) collects name, email, phone, role, city, LinkedIn, resume, work links/files, two
   open questions and consent. Submissions land on New and admins get an email.
 - **Storage:** private `talent-files` bucket, admins only; the form uploads through one-time signed
   links. Abandoned uploads are cleaned up after a day.

@@ -88,7 +88,7 @@ export async function discardUploadsAction(paths: string[]) {
   });
 }
 
-export async function setFormLinkAction(change: { active?: boolean; fresh?: boolean }) {
+export async function setFormLinkAction(change: { active?: boolean }) {
   return run(async ({ supabase, user, workspace }) => {
     const link = await talent.setFormLink(supabase, workspace.id, user.id, change);
     return { token: link.token, active: link.active };

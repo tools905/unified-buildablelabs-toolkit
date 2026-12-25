@@ -1,28 +1,24 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
+import { Check, Copy, ExternalLink, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { setFormLinkAction } from "@/lib/client-actions/talent-bank";
 import { cn } from "@/lib/utils/cn";
 
-// The shared application link: copy it, open the form, switch it on or off, or replace it (the old
-// one stops working).
-export function FormLinkDialog({ link, applyBase, onClose }: { link: { token: string; active: boolean } | null; applyBase: string; onClose: () => void }) {
+// The shared application link: copy it, open the form, or switch it on and off.
+export function FormLinkDialog({ link, applyUrl: url, onClose }: { link: { token: string; active: boolean } | null; applyUrl: string; onClose: () => void }) {
   const [current, setCurrent] = useState(link);
   const [copied, setCopied] = useState(false);
-  const [confirmNew, setConfirmNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const url = current ? `${applyBase}${current.token}` : null;
 
-  const change = (next: { active?: boolean; fresh?: boolean }) => {
+  const change = (next: { active: boolean }) => {
     setError(null);
     startTransition(async () => {
       const result = await setFormLinkAction(next);
       if (!result.ok) return setError(result.error);
       setCurrent({ token: result.token, active: result.active });
-      setConfirmNew(false);
     });
   };
 
@@ -56,7 +52,7 @@ export function FormLinkDialog({ link, applyBase, onClose }: { link: { token: st
                 variant="outline"
                 className="gap-1.5"
                 onClick={async () => {
-                  await navigator.clipboard.writeText(url!);
+                  await navigator.clipboard.writeText(url);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1800);
                 }}
@@ -65,7 +61,7 @@ export function FormLinkDialog({ link, applyBase, onClose }: { link: { token: st
                 {copied ? "Copied" : "Copy"}
               </Button>
               <Button asChild size="sm" variant="ghost" className="gap-1.5">
-                <a href={url!} target="_blank" rel="noreferrer">
+                <a href={url} target="_blank" rel="noreferrer">
                   <ExternalLink className="h-3.5 w-3.5" />
                   Open
                 </a>
@@ -81,25 +77,6 @@ export function FormLinkDialog({ link, applyBase, onClose }: { link: { token: st
               </span>
               <input type="checkbox" role="switch" checked={current.active} disabled={pending} onChange={(event) => change({ active: event.target.checked })} className="h-5 w-5 accent-primary" />
             </label>
-
-            <div className="mt-4 flex items-center justify-between gap-2">
-              {confirmNew ? (
-                <span className="flex flex-wrap items-center gap-2 text-xs">
-                  The current link will stop working.
-                  <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => change({ fresh: true })}>
-                    Make a new link
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmNew(false)}>
-                    Keep this one
-                  </Button>
-                </span>
-              ) : (
-                <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setConfirmNew(true)}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Replace the link
-                </Button>
-              )}
-            </div>
           </>
         )}
         {error ? (
