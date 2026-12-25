@@ -33,6 +33,15 @@ describe("issue excerpt", () => {
     expect(issueExcerpt(body)).toEqual(["First bold line with a link.", "Second quiet line."]);
   });
 
+  it("removes single-asterisk italics but leaves other asterisks and brackets alone", () => {
+    const body = "Everyone had *the* shoes, \"on *that* model?\"\n**Bold with *italics* inside** and ***both***.\nIt is 2 * 3 * 4, terms* apply* [sic].";
+    expect(issueExcerpt(body)).toEqual([
+      'Everyone had the shoes, "on that model?"',
+      "Bold with italics inside and both.",
+      "It is 2 * 3 * 4, terms* apply* [sic].",
+    ]);
+  });
+
   it("skips pictures, quotes and lists", () => {
     const body = "![cover](https://x.test/a.png)\n> a quote\n- a list item\n1. numbered\nThe real opening.";
     expect(issueExcerpt(body)).toEqual(["The real opening."]);
