@@ -104,7 +104,7 @@ deadlines in `redeem_month` (YYYY-MM), with `redeem_by` null. Confirm admin
 access, the workspace ID and the import count before enabling delivery.
 
 The migration registers `toolkit-product-pass` through the existing Vault
-helper. Verify the application URL includes the base path. The POST handler
+helper. Apply the path migration so the job includes /teams exactly once. The POST handler
 requires the cron bearer secret. It checks at 09:00 and 10:00 IST, using
 stable bell IDs, one mail receipt per workspace per day and a Resend
 idempotency key. Email goes only to Aditi while her account is an active

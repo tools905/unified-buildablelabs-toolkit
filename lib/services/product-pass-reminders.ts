@@ -48,24 +48,29 @@ export function reminderContent(apps: PassApp[], today: string) {
   return { alerts, email: { subject, html } };
 }
 
-export async function runPassReminders(db: SupabaseClient, now = new Date()) {
+export async function runPassReminders(db: SupabaseClient, now = new Date(), report: (step: string) => void = () => {}) {
   const today = formatISTInputDate(now);
   const { data: records, error } = await db.from("product_pass_apps").select("workspace_id");
   if (error) throw error;
   let sent = 0;
   for (const workspaceId of new Set(records?.map(row => row.workspace_id))) {
+    report("catalog");
     const apps = await listPassApps(db, workspaceId);
+    report("summary");
     const { alerts, email } = reminderContent(apps, today);
     if (!alerts.length) continue;
+    report("membership");
     const admins = await db.from("workspace_members").select("user_id,profiles(email)")
       .eq("workspace_id", workspaceId).eq("role", "admin").eq("status", "active");
     if (admins.error) throw admins.error;
     const members = admins.data ?? [];
+    report("build-bells");
     const bells = members.flatMap(member => alerts.map(({ key, title, message }) => ({
       id: createHash("sha256").update(JSON.stringify([workspaceId, member.user_id, key])).digest("hex").slice(0, 32),
       pass_workspace_id: workspaceId, user_id: member.user_id, type: "product_pass", title, message,
     })));
     if (bells.length) {
+      report("write-bells");
       const result = await db.from("notifications").upsert(bells, { onConflict: "id", ignoreDuplicates: true });
       if (result.error) throw result.error;
     }
@@ -74,14 +79,17 @@ export async function runPassReminders(db: SupabaseClient, now = new Date()) {
       return profile?.email?.toLowerCase() === recipient;
     })) continue;
     const key = { workspace_id: workspaceId, sent_on: today };
+    report("mail-receipts");
     const prior = await db.from("product_pass_mail").select("sent_on").match(key).maybeSingle();
     if (prior.error) throw prior.error;
     if (prior.data) continue;
+    report("email");
     const result = await sendEmail(db, {
       ...email, to: recipient, type: "product_pass", workspaceId,
       idempotencyKey: "product-pass/" + workspaceId + "/" + today,
     });
     if (!("data" in result) || !result.data?.id) throw new Error("Product Pass email was not accepted");
+    report("save-receipt");
     const saved = await db.from("product_pass_mail").upsert(key, { ignoreDuplicates: true });
     if (saved.error) throw saved.error;
     sent++;
