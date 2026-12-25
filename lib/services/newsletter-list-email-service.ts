@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeAuditLog } from "@/lib/services/audit-service";
+import type { CapsulePlatform } from "@/lib/capsule/types";
 import { deliverySetupProblem, getMailer, newsletterCc } from "@/lib/services/newsletter-gmail-mailer";
 import { senderFor } from "@/lib/services/newsletter-gmail-service";
 import { unsubscribeUrls } from "@/lib/services/newsletter-list-send-service";
@@ -127,6 +128,33 @@ export async function createEmail(supabase: SupabaseClient<any>, workspaceId: st
   return data as { id: string };
 }
 
+// Fills in where the post was cross-posted, from the newest link the writer saved for each platform (Cross-post,
+// "Posted"). Only blank fields, so a link someone typed stays.
+async function fillCrossPostLinks(
+  supabase: SupabaseClient<any>,
+  postId: string,
+  draft: { id: string; medium_url: string; substack_url: string },
+) {
+  const { data, error } = await supabase
+    .from("newsletter_capsule_atoms")
+    .select("platform, platform_url, newsletter_capsules!inner(post_id)")
+    .eq("newsletter_capsules.post_id", postId)
+    .not("platform_url", "is", null)
+    .order("posted_at", { ascending: false, nullsFirst: false });
+  if (error) throw error;
+  const newest = (platform: CapsulePlatform): string | undefined => data?.find((atom) => atom.platform === platform)?.platform_url;
+
+  const medium = newest("medium");
+  const substack = newest("substack");
+  const missing = {
+    ...(medium && !draft.medium_url.trim() ? { medium_url: medium } : {}),
+    ...(substack && !draft.substack_url.trim() ? { substack_url: substack } : {}),
+  };
+  if (!Object.keys(missing).length) return;
+  const { error: updateError } = await supabase.from("newsletter_emails").update(missing).eq("id", draft.id).eq("status", "draft");
+  if (updateError) throw updateError;
+}
+
 // The Send button on a blog post: opens this person's unsent email for it, or starts one filled in from the post.
 export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: string, userId: string, authorName: string, postId: string) {
   const { data: post, error } = await supabase
@@ -141,7 +169,7 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
 
   const { data: draft, error: draftError } = await supabase
     .from("newsletter_emails")
-    .select("id")
+    .select("id, medium_url, substack_url")
     .eq("post_id", post.id)
     .eq("created_by", userId)
     .eq("status", "draft")
@@ -149,7 +177,10 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
     .limit(1)
     .maybeSingle();
   if (draftError) throw draftError;
-  if (draft) return draft as { id: string };
+  if (draft) {
+    await fillCrossPostLinks(supabase, post.id, draft);
+    return { id: draft.id as string };
+  }
 
   const link = new URL(issueUrl(post.slug));
   link.search = ""; // the email adds its own tracking tags
@@ -168,10 +199,11 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
       story_excerpt: issueExcerpt(post.body ?? "", Math.max(60, Math.round(words * 0.4))).join("\n\n").slice(0, 20000),
       site_url: link.toString(),
     })
-    .select("id")
+    .select("id, medium_url, substack_url")
     .single();
   if (insertError) throw insertError;
-  return data as { id: string };
+  await fillCrossPostLinks(supabase, post.id, data);
+  return { id: data.id as string };
 }
 
 // The last time this blog post was emailed, so nobody sends it to the same people again by accident.

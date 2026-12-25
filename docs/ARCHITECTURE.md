@@ -140,7 +140,7 @@ Newsletter emails (`20261225060000_newsletter_list_emails.sql`), see `docs/NEWSL
   events for newsletter emails, verified with `RESEND_WEBHOOK_SECRET`
   (`newsletter-send-service.ts` → `recordEmailEvent`)
 - Emailing an issue: admins use `/tools/newsletter/send/[postId]` (a published
-  post, once) and follow results on `/tools/newsletter/sends`. Sends live in
+  post, once) and follow results on `/tools/newsletter/emails`. Sends live in
   `newsletter_sends` (`045_newsletter_issue_sends.sql`); each subscriber's copy
   is a `newsletter_deliveries` row, sent by `processIssueSends` (the "Send now"
   action, then the cron for anything left)

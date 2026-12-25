@@ -231,7 +231,7 @@ export function EmailComposer({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/tools/newsletter/emails" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="h-4 w-4" />
-          Emails
+          Email
         </Link>
         <div className="flex items-center gap-3">
           <p role="status" className={saveError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>

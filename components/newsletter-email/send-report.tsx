@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { BASE_PATH } from "@/lib/utils/app-url";
 import { formatISTDateTime } from "@/lib/utils/dates";
+import { folderFor, mailboxPath } from "@/lib/utils/newsletter-mailbox";
 
 const POLL_MS = 2000;
 
@@ -84,9 +85,9 @@ export function SendReport({
 
   return (
     <div className="max-w-3xl space-y-6">
-      <Link href="/tools/newsletter/emails" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={mailboxPath(folderFor(email.status))} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ChevronLeft className="h-4 w-4" />
-        Emails
+        Email
       </Link>
       <div>
         <h1 className="break-words text-2xl font-semibold tracking-tight">{email.subject}</h1>

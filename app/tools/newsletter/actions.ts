@@ -11,6 +11,7 @@ import { sendNewsletterTestEmail } from "@/lib/services/newsletter-email-service
 import {
   cancelIssueSend,
   getIssuePost,
+  getSendForPost,
   issueContentForPost,
   NewsletterSendError,
   processIssueSends,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/services/newsletter-send-service";
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { issueEmail } from "@/lib/utils/newsletter-email-templates";
+import { folderFor, mailboxPath } from "@/lib/utils/newsletter-mailbox";
 
 async function requireNewsletterContext() {
   await requireEnabledTool("newsletter");
@@ -151,8 +153,9 @@ export async function scheduleIssueSendAction(postId: string, input: IssueSendIn
   }
 
   revalidatePath("/tools/newsletter");
-  revalidatePath("/tools/newsletter/sends");
-  redirect("/tools/newsletter/sends");
+  revalidatePath("/tools/newsletter/emails");
+  const sent = await getSendForPost(admin, postId);
+  redirect(mailboxPath(folderFor(sent?.status ?? "scheduled")));
 }
 
 export async function cancelIssueSendAction(formData: FormData) {
@@ -164,5 +167,5 @@ export async function cancelIssueSendAction(formData: FormData) {
     if (!(error instanceof NewsletterSendError)) throw error;
   }
   revalidatePath("/tools/newsletter");
-  revalidatePath("/tools/newsletter/sends");
+  revalidatePath("/tools/newsletter/emails");
 }

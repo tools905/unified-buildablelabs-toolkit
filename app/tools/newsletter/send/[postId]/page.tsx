@@ -16,6 +16,7 @@ import {
 import { isWorkspaceAdmin } from "@/lib/services/workspace-service";
 import { formatISTDateTime, formatISTShortDate } from "@/lib/utils/dates";
 import { issueEmail } from "@/lib/utils/newsletter-email-templates";
+import { folderFor, mailboxPath } from "@/lib/utils/newsletter-mailbox";
 import { requireDefaultWorkspace } from "@/modules/core/workspace/default-workspace";
 import { requireEnabledTool } from "@/modules/core/tools/registry";
 
@@ -39,7 +40,7 @@ export default async function SendIssuePage({ params }: { params: Promise<{ post
       title="Email to subscribers"
       actions={
         <Button asChild variant="outline">
-          <Link href="/tools/newsletter/sends">All sends</Link>
+          <Link href="/tools/newsletter/emails">Email</Link>
         </Button>
       }
     />
@@ -80,8 +81,8 @@ export default async function SendIssuePage({ params }: { params: Promise<{ post
         {header}
         <Notice>
           <span className="font-semibold text-foreground">{post.title}</span> {when}. Each post is emailed once.{" "}
-          <Link href="/tools/newsletter/sends" className="text-foreground underline underline-offset-2">
-            See it under All sends
+          <Link href={mailboxPath(folderFor(existing.status))} className="text-foreground underline underline-offset-2">
+            See it under Email
           </Link>
           .
         </Notice>

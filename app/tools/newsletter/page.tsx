@@ -46,10 +46,7 @@ export default async function NewsletterPage() {
           <>
             <ImportListButton />
             <Button asChild variant="outline">
-              <Link href="/tools/newsletter/emails">Emails to client lists</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/tools/newsletter/sends">Sends</Link>
+              <Link href="/tools/newsletter/emails">Email</Link>
             </Button>
             <NewPostButton />
           </>
