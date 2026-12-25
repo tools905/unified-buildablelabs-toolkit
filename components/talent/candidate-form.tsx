@@ -5,7 +5,8 @@ import { FileText, Loader2, Paperclip, Plus, ScanText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { createCandidateAction, discardUploadsAction, readResumeAction, updateCandidateAction } from "@/lib/client-actions/talent-bank";
+import { createCandidateAction, discardUploadsAction, updateCandidateAction } from "@/lib/client-actions/talent-bank";
+import { BASE_PATH } from "@/lib/utils/app-url";
 import { fileProblem, uploadTalentFile, type UploadedFile } from "@/components/talent/upload";
 import type { TalentCandidate } from "@/lib/services/talent-service";
 import { ACCEPT_ATTRIBUTE, MAX_LINKS, MAX_WORK_FILES, RESUME_ACCEPT_ATTRIBUTE } from "@/lib/utils/talent";
@@ -54,7 +55,15 @@ export function CandidateForm({ workspaceId, candidate, onClose }: { workspaceId
       const uploaded = await uploadTalentFile(workspaceId, candidateId, file, "resume");
       setResume(uploaded);
       setReading("reading");
-      const result = await readResumeAction(uploaded.path);
+      const result = (await fetch(`${BASE_PATH}/api/talent/read-resume`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: uploaded.path }),
+      })
+        .then((response) => response.json())
+        .catch(() => ({ ok: false }))) as
+        | { ok: true; found: { readable: false } | { readable: true; fullName: string | null; email: string | null; phone: string | null; linkedinUrl: string | null; role: string | null; location: string | null } }
+        | { ok: false };
       if (!result.ok || !result.found.readable) return setReading("unreadable");
       // Fills only what's still empty, and marks what it filled so it can be checked.
       const found = result.found;

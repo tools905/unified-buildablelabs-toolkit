@@ -62,7 +62,8 @@ const defaultDeps: TalentToolDeps = {
   admin: () => createAdminClient(),
   githubProfile: fetchGithubProfile,
   repoSnapshot: fetchRepoSnapshot,
-  replies: readCandidateReplies,
+  // Attachments in candidates' replies can be PDFs; the connector's route ships the PDF reader.
+  replies: (admin, input) => readCandidateReplies(admin, { ...input, readPdf: input.readPdf ?? readPdfText }),
   syncMail: syncCandidateMail,
   draft: prepareEmail,
   deleteDraft: deleteCandidateDraft,

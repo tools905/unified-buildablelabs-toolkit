@@ -2,7 +2,6 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readPdfText } from "@/lib/mcp/pdf-pages";
 import { getAppLink } from "@/lib/utils/app-url";
 import { mailWindowStart } from "@/lib/utils/talent-journey";
 
@@ -306,7 +305,9 @@ export function withoutQuotedReply(text: string) {
 
 export async function readCandidateReplies(
   admin: SupabaseClient<any>,
-  input: { workspaceId: string; email: string; since: string | null },
+  // The PDF reader is passed in by the connector (whose route ships it), so this file doesn't load it
+  // into every Talent Bank page.
+  input: { workspaceId: string; email: string; since: string | null; readPdf?: (pdf: Uint8Array, maxPages: number) => Promise<string> },
 ): Promise<{ connected: false } | { connected: true; mailbox: string; replies: CandidateReply[] }> {
   if (!isGmailConfigured()) return { connected: false };
   const { data: connection } = await admin.from("talent_gmail").select("workspace_id, email, refresh_token_enc").eq("workspace_id", input.workspaceId).maybeSingle();
@@ -349,7 +350,8 @@ export async function readCandidateReplies(
       try {
         const file = await gmailGet<{ data: string }>(accessToken, `/messages/${id}/attachments/${part.body!.attachmentId}`);
         const bytes = fromBase64Url(file.data);
-        const text = mime === "application/pdf" ? await readPdfText(new Uint8Array(bytes), 15) : bytes.toString("utf8");
+        if (mime === "application/pdf" && !input.readPdf) throw new Error("No PDF reader here.");
+        const text = mime === "application/pdf" ? await input.readPdf!(new Uint8Array(bytes), 15) : bytes.toString("utf8");
         attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: text.slice(0, ATTACHMENT_CHARS) || null, note: text.length > ATTACHMENT_CHARS ? "Cut short." : null });
       } catch {
         attachments.push({ file_name: name, mime_type: mime, size_bytes: size, text: null, note: "Couldn't be opened." });

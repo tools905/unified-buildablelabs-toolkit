@@ -6,7 +6,6 @@ import {
   addFilesAction as server_addFilesAction,
   removeFileAction as server_removeFileAction,
   fileLinkAction as server_fileLinkAction,
-  readResumeAction as server_readResumeAction,
   discardUploadsAction as server_discardUploadsAction,
   setFormLinkAction as server_setFormLinkAction,
   setFitAction as server_setFitAction,
@@ -55,9 +54,6 @@ export function removeFileAction(...args: Parameters<typeof server_removeFileAct
 }
 export function fileLinkAction(...args: Parameters<typeof server_fileLinkAction>) {
   return safeAction(server_fileLinkAction, "talent-bank/fileLinkAction")(...args);
-}
-export function readResumeAction(...args: Parameters<typeof server_readResumeAction>) {
-  return safeAction(server_readResumeAction, "talent-bank/readResumeAction")(...args);
 }
 export function discardUploadsAction(...args: Parameters<typeof server_discardUploadsAction>) {
   return safeAction(server_discardUploadsAction, "talent-bank/discardUploadsAction")(...args);

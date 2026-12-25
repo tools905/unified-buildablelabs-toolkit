@@ -31,10 +31,11 @@ async function context() {
   return { supabase, user, workspace };
 }
 
-async function run<T extends object>(work: (ctx: Awaited<ReturnType<typeof context>>) => Promise<T | void>): Promise<Result<T>> {
+async function run<T extends object>(work: (ctx: Awaited<ReturnType<typeof context>>) => Promise<T | void>, options: { refresh?: boolean } = {}): Promise<Result<T>> {
   try {
     const data = await work(await context());
-    revalidatePath("/tools/talent-bank");
+    // Redraws the whole Talent Bank list, so only for saves that change what it shows.
+    if (options.refresh !== false) revalidatePath("/tools/talent-bank");
     return { ok: true, ...(data ?? {}) } as Result<T>;
   } catch (error) {
     const issues = (error as { issues?: { message: string }[] }).issues;
@@ -70,7 +71,7 @@ export async function removeFileAction(fileId: string) {
 }
 
 export async function fileLinkAction(fileId: string, inline: boolean) {
-  return run(async ({ supabase }) => {
+  return read(async ({ supabase }) => {
     const url = await talent.fileLink(supabase, fileId, inline);
     if (!url) throw new Error("That file is gone.");
     return { url };
@@ -78,16 +79,10 @@ export async function fileLinkAction(fileId: string, inline: boolean) {
 }
 
 // Reads a resume just uploaded for a new candidate, to fill in the form.
-export async function readResumeAction(path: string) {
-  return run(async ({ supabase, workspace }) => {
-    if (!path.startsWith(`${workspace.id}/`)) throw new Error("That file isn't in this workspace.");
-    return { found: await talent.readResume(supabase, path) };
-  });
-}
 
 // Files uploaded for a candidate who was then not saved.
 export async function discardUploadsAction(paths: string[]) {
-  return run(async ({ supabase, workspace }) => {
+  return read(async ({ supabase, workspace }) => {
     const mine = paths.filter((path) => path.startsWith(`${workspace.id}/`) && !path.includes(".."));
     if (mine.length) await supabase.storage.from(talent.TALENT_BUCKET).remove(mine);
   });
@@ -114,13 +109,13 @@ export async function setHiredAction(candidateId: string, hired: boolean) {
 
 // The Excel export: kept under Settings → Downloads too (admins only).
 export async function exportTalentAction() {
-  return run(async ({ supabase, user, workspace }) => ({ url: await sheets.exportTalent(supabase, workspace.id, user.id) }));
+  return read(async ({ supabase, user, workspace }) => ({ url: await sheets.exportTalent(supabase, workspace.id, user.id) }));
 }
 
 // Reads a college's spreadsheet for the import preview: its columns, rows, which field each column
 // fills, and who is already here.
 export async function analyzeImportAction(formData: FormData) {
-  return run(async ({ supabase, workspace }) => {
+  return read(async ({ supabase, workspace }) => {
     const file = formData.get("file");
     if (!(file instanceof File)) throw new Error("Choose a spreadsheet to import.");
     if (!/\.(xlsx|csv)$/i.test(file.name)) throw new Error("Use an Excel (.xlsx) or CSV file. An older .xls file can be saved as .xlsx from Excel.");
@@ -195,7 +190,7 @@ export async function finishEmailTaskAction(taskId: string, status: "opened" | "
 
 // The email for a step, ready in Gmail (see prepareEmail): returns the Gmail address to open.
 export async function prepareEmailAction(candidateId: string, key: TemplateKey, fit: FitRole | null) {
-  return run(async ({ supabase, user, workspace }) => {
+  return read(async ({ supabase, user, workspace }) => {
     const gmail = await getGmailStatus(supabase, workspace.id);
     return journey.prepareEmail(supabase, { workspaceId: workspace.id, candidateId, key, fit, account: gmail?.email ?? user.email ?? null });
   });
@@ -208,4 +203,10 @@ export async function selectCandidateAction(candidateId: string, note: string) {
 
 export async function unselectCandidateAction(candidateId: string, to: "in_process" | "rejected", note: string) {
   return run(({ supabase, user, workspace }) => journey.unselectCandidate(supabase, { workspaceId: workspace.id, candidateId, userId: user.id, to, note }));
+}
+
+// For actions that only read or prepare something (a file link, an export, an email draft): no redraw
+// of the list afterwards, so they come back at once.
+function read<T extends object>(work: (ctx: Awaited<ReturnType<typeof context>>) => Promise<T | void>) {
+  return run(work, { refresh: false });
 }
