@@ -10,7 +10,7 @@ import type { NewsletterListStats } from "@/components/newsletter-email/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils/cn";
-import { guessColumns, mapSheetRows, toCsv, type CleanedList, type RejectReason } from "@/lib/utils/newsletter-list";
+import { mapSheetRows, toCsv, type CleanedList, type ColumnMapping, type RejectReason } from "@/lib/utils/newsletter-list";
 
 const NEW_LIST = "";
 const count = (value: number) => value.toLocaleString("en-US");
@@ -29,7 +29,7 @@ export function AddPeople({
   const fileInput = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [columns, setColumns] = useState<ReturnType<typeof guessColumns>>({ email: null, firstName: null, company: null });
+  const [columns, setColumns] = useState<ColumnMapping>({ email: 0, name: null });
   const [listId, setListId] = useState(defaultListId ?? lists[0]?.id ?? NEW_LIST);
   const [shownDefault, setShownDefault] = useState(defaultListId);
   const [email, setEmail] = useState("");
@@ -63,21 +63,17 @@ export function AddPeople({
       const next = await readSheet(file);
       setFileName(file.name);
       setSheet(next);
-      setColumns(guessColumns(next.headers));
+      setColumns(next.columns);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "That file couldn't be read.");
     }
   }
 
   function rows() {
-    return sheet && columns.email !== null ? mapSheetRows(sheet.lines, { ...columns, email: columns.email }) : [];
+    return sheet ? mapSheetRows(sheet, columns) : [];
   }
 
   function check() {
-    if (columns.email === null) {
-      setError("Choose which column holds the email addresses.");
-      return;
-    }
     startWork(async () => {
       setError(null);
       const result = await checkImportAction(rows(), listId || null);
@@ -138,8 +134,8 @@ export function AddPeople({
   function downloadRejected() {
     if (!summary) return;
     const csv = toCsv([
-      ["Row", "Email", "First name", "Company", "Problem", "Reason"],
-      ...summary.rejected.map((row) => [row.row, row.email, row.firstName, row.company, row.reason, row.detail]),
+      ["Row", "Email", "Name", "Problem", "Reason"],
+      ...summary.rejected.map((row) => [row.row, row.email, row.firstName, row.reason, row.detail]),
     ]);
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -151,7 +147,10 @@ export function AddPeople({
 
   const rejectedCount = (reason: RejectReason) => summary?.rejected.filter((row) => row.reason === reason).length ?? 0;
 
-  const columnPicker = (label: string, key: keyof typeof columns, required: boolean) => (
+  const people = rows();
+  const examples = people.filter((person) => person.email.trim()).slice(0, 3);
+
+  const columnPicker = (label: string, key: keyof ColumnMapping) => (
     <Field label={label}>
       {(field) => (
         <Select
@@ -161,7 +160,7 @@ export function AddPeople({
             change(() => setColumns({ ...columns, [key]: event.target.value === "" ? null : Number(event.target.value) }))
           }
         >
-          <option value="">{required ? "Choose a column" : "Not in this sheet"}</option>
+          {key === "name" ? <option value="">Not in this sheet</option> : null}
           {sheet?.headers.map((header, index) => (
             <option key={index} value={index}>
               {header}
@@ -240,7 +239,7 @@ export function AddPeople({
         >
           <div className="min-w-0 text-sm">
             <p className="truncate font-medium">{sheet ? fileName : "Or drop a sheet here"}</p>
-            <p className="text-muted-foreground">{sheet ? `${count(mapSheetRows(sheet.lines, { email: 0, firstName: null, company: null }).length)} rows` : ".csv or .xlsx, up to 5,000 rows"}</p>
+            <p className="text-muted-foreground">{sheet ? `${count(people.length)} rows` : ".csv or .xlsx, up to 5,000 rows"}</p>
           </div>
           <Button type="button" variant={sheet ? "outline" : "default"} onClick={() => fileInput.current?.click()} disabled={busy}>
             <Upload className="h-4 w-4" />
@@ -269,10 +268,19 @@ export function AddPeople({
 
         {sheet ? (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {columnPicker("Email column", "email", true)}
-              {columnPicker("First name column (optional)", "firstName", false)}
-              {columnPicker("Company column (optional)", "company", false)}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {columnPicker("Email column", "email")}
+              {columnPicker("Name column", "name")}
+            </div>
+            <div className="text-sm">
+              <p className="text-muted-foreground">Only emails and names are taken. For example:</p>
+              <ul className="mt-1 space-y-1">
+                {examples.map((person) => (
+                  <li key={person.row} className="break-words">
+                    {person.email} · {person.firstName ? `“Hi ${person.firstName.trim()},”` : "no name, so “Hi there,”"}
+                  </li>
+                ))}
+              </ul>
             </div>
           </>
         ) : null}

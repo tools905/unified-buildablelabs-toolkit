@@ -5,10 +5,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeAuditLog } from "@/lib/services/audit-service";
 import type { CapsulePlatform } from "@/lib/capsule/types";
 import { deliverySetupProblem, getMailer, newsletterCc } from "@/lib/services/newsletter-gmail-mailer";
+import { emailExcerpt } from "@/lib/services/newsletter-summary-service";
 import { senderFor } from "@/lib/services/newsletter-gmail-service";
 import { unsubscribeUrls } from "@/lib/services/newsletter-list-send-service";
 import { isSimulatedDelivery } from "@/lib/utils/newsletter-delivery-mode";
-import { issueExcerpt, issueUrl } from "@/lib/utils/newsletter-issue";
+import { issueUrl } from "@/lib/utils/newsletter-issue";
 import { renderNewsletterEmail } from "@/lib/utils/newsletter-list-email-template";
 import {
   cleanNewsletterRows,
@@ -184,7 +185,6 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
 
   const link = new URL(issueUrl(post.slug));
   link.search = ""; // the email adds its own tracking tags
-  const words = (post.body ?? "").split(/\s+/).filter(Boolean).length;
   const { data, error: insertError } = await supabase
     .from("newsletter_emails")
     .insert({
@@ -196,7 +196,7 @@ export async function emailForPost(supabase: SupabaseClient<any>, workspaceId: s
       preview_text: (post.deck ?? "").slice(0, PREVIEW_TEXT_MAX),
       intro: "Hi {{first_name}},\n\nWe've just published something new and I thought you'd like to read it.",
       story_title: post.title.slice(0, 300),
-      story_excerpt: issueExcerpt(post.body ?? "", Math.max(60, Math.round(words * 0.4))).join("\n\n").slice(0, 20000),
+      story_excerpt: (await emailExcerpt(post.title, post.body ?? "")).slice(0, 20000),
       site_url: link.toString(),
     })
     .select("id, medium_url, substack_url")

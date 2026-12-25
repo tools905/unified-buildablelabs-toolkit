@@ -41,9 +41,27 @@ function paragraphs(text: string) {
     .filter(Boolean);
 }
 
+const BULLET = /^\s*[-•]\s+/;
+
+// Lines starting with "- " become a bullet list; anything else is a paragraph.
 function htmlParagraphs(text: string) {
+  const style = `font-family:${FONT};font-size:16px;line-height:26px;color:#2b2f38;`;
   return paragraphs(text)
-    .map((part) => `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:26px;color:#2b2f38;">${escapeHtml(part).replace(/\n/g, "<br>")}</p>`)
+    .flatMap((part) => {
+      const groups: { bullets: boolean; lines: string[] }[] = [];
+      for (const line of part.split("\n")) {
+        const bullets = BULLET.test(line);
+        const last = groups.at(-1);
+        if (last?.bullets === bullets) last.lines.push(line);
+        else groups.push({ bullets, lines: [line] });
+      }
+      return groups;
+    })
+    .map(({ bullets, lines }) =>
+      bullets
+        ? `<ul style="margin:0 0 16px;padding:0 0 0 22px;${style}">${lines.map((line) => `<li style="margin:0 0 8px;">${escapeHtml(line.replace(BULLET, ""))}</li>`).join("")}</ul>`
+        : `<p style="margin:0 0 16px;${style}">${lines.map(escapeHtml).join("<br>")}</p>`,
+    )
     .join("\n");
 }
 

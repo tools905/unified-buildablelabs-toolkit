@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanNewsletterRows, guessColumns, mapSheetRows, toCsv, type SheetRow } from "@/lib/utils/newsletter-list";
+import { cleanNewsletterRows, findColumns, firstNameFrom, mapSheetRows, toCsv, type SheetRow } from "@/lib/utils/newsletter-list";
 
 const nobody = { saved: [], onList: [], unsubscribed: [] };
 const row = (n: number, email: string, firstName = "", company = ""): SheetRow => ({ row: n, email, firstName, company });
@@ -54,14 +54,51 @@ describe("cleanNewsletterRows", () => {
 });
 
 describe("sheet columns", () => {
-  it("guesses the usual headers", () => {
-    expect(guessColumns(["First Name", "Company Name", "E-mail"])).toEqual({ email: 2, firstName: 0, company: 1 });
-    expect(guessColumns(["Last name", "Phone"])).toEqual({ email: null, firstName: null, company: null });
+  const read = (cells: string[][]) => {
+    const found = findColumns(cells);
+    return found && mapSheetRows(found, found.columns);
+  };
+
+  it("takes only the email and first name from a sheet full of other columns", () => {
+    expect(
+      read([
+        ["S.No", "Company Name", "Last Name", "First Name", "Phone number", "E-mail ID", "City"],
+        ["1", "Acme", "Rao", "Asha", "98", "asha@x.com", "Pune"],
+      ]),
+    ).toEqual([row(2, "asha@x.com", "Asha")]);
   });
 
-  it("ignores blank lines but keeps the row numbers people see in Excel", () => {
-    const rows = mapSheetRows([["a@x.com", "A"], ["", " "], ["b@x.com"]], { email: 0, firstName: 1, company: null });
-    expect(rows).toEqual([row(2, "a@x.com", "A"), row(4, "b@x.com")]);
+  it("finds the header under a title, and greets by first name from a full name", () => {
+    expect(read([["Client contact list"], [], ["Client Name", "Reach them at"], ["Dr. Asha Rao", "asha@x.com"], ["", " "], ["Meera", "m@x.com"]])).toEqual([
+      row(4, "asha@x.com", "Asha"),
+      row(6, "m@x.com", "Meera"),
+    ]);
+  });
+
+  it("works with no header at all, telling names from cities and companies", () => {
+    expect(read([["Pune", "Acme", "Asha Rao", "asha.rao@x.com"], ["Delhi", "Bolt", "Ravi", "ravi@y.com"]])).toEqual([
+      row(1, "asha.rao@x.com", "Asha"),
+      row(2, "ravi@y.com", "Ravi"),
+    ]);
+  });
+
+  it("keeps a first person who has no address, so they are reported and not mistaken for the header", () => {
+    expect(read([["Name", "Email"], ["Asha", ""], ["Ravi", "ravi@y.com"]])).toEqual([row(2, "", "Asha"), row(3, "ravi@y.com", "Ravi")]);
+  });
+
+  it("reads an address written with a name, uses the fuller of two address columns, and leaves the name blank when unsure", () => {
+    expect(
+      read([["Personal email", "Work email", "City"], ["", "Asha <asha@x.com>", "Pune"], ["r@home.com", "mailto:ravi@y.com", "Delhi"]]),
+    ).toEqual([row(2, "asha@x.com"), row(3, "ravi@y.com")]);
+  });
+
+  it("finds nothing in a sheet without addresses", () => {
+    expect(findColumns([["Name", "Phone"], ["Asha", "98"]])).toBeNull();
+    expect(findColumns([])).toBeNull();
+  });
+
+  it.each([["Asha Rao", "Asha"], ["Rao, Asha", "Asha"], ["Mr Ravi Kumar", "Ravi"], ["R. Sharma", "R. Sharma"], ["", ""]])("greets %j as %j", (full, first) => {
+    expect(firstNameFrom(full)).toBe(first);
   });
 });
 

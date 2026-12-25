@@ -57,30 +57,99 @@ export function cleanNewsletterRows(rows: SheetRow[], known: KnownAddresses): Cl
   return { contacts, rejected, alreadySaved };
 }
 
-export type ColumnMapping = { email: number; firstName: number | null; company: number | null };
-
-const HEADER_HINTS: Record<keyof ColumnMapping, RegExp> = {
-  email: /e-?mail/i,
-  firstName: /^(first|given)[\s_-]*name$|^first$|^name$/i,
-  company: /company|organi[sz]ation|business/i,
+export type ColumnMapping = { email: number; name: number | null };
+export type FoundColumns = {
+  headers: string[];
+  // The rows of people, without anything above them.
+  lines: string[][];
+  // The row number of the first line, as Excel shows it.
+  firstRow: number;
+  columns: ColumnMapping;
 };
 
-// A first guess at which column is which. The person confirms or changes it.
-export function guessColumns(headers: string[]): { email: number | null } & Omit<ColumnMapping, "email"> {
-  const find = (hint: RegExp) => {
-    const index = headers.findIndex((header) => hint.test(header.trim()));
-    return index === -1 ? null : index;
-  };
-  return { email: find(HEADER_HINTS.email), firstName: find(HEADER_HINTS.firstName), company: find(HEADER_HINTS.company) };
+const ADDRESS = /[^\s<>()[\]:;,"'|/]+@[^\s<>()[\]:;,"'|/@]+\.[^\s<>()[\]:;,"'|/@.]{2,}/g;
+const EMAIL_HEADER = /e-?mail|^mail/i;
+const FIRST_NAME = /^(first|given|fore)[\s_-]*name$|^first$/i;
+// Best first.
+const NAME_HEADERS = [FIRST_NAME, /^(full[\s_-]*)?name$/i, /name/i, /^(contact|client|customer|person|attendee|poc)( person)?$/i];
+const NOT_A_NAME = /company|business|organi[sz]ation|last|sur|family|father|middle|user|file|project|event|brand|account|domain|product|list|mail|phone|number/i;
+
+const addressesIn = (cell: string) => normalizeEmail(cell).match(ADDRESS) ?? [];
+const looksLikeName = (cell: string) => /^[\p{L}\p{M}][\p{L}\p{M}\s.,'’-]{1,60}$/u.test(cell.trim());
+
+// "Dr. Asha Rao" and "Rao, Asha" both give "Asha", for the "Hi Asha," at the top of the email.
+export function firstNameFrom(fullName: string) {
+  const name = tidy(fullName, 1000);
+  const given = /^[^,]+,\s*\S/.test(name) ? name.slice(name.indexOf(",") + 1).trim() : name;
+  const words = given.split(" ").filter((word) => !/^(mr|mrs|ms|miss|dr|prof|sir|shri|smt)\.?$/i.test(word));
+  // "R. Sharma": an initial isn't a greeting, so the whole name stays.
+  return words[0] && words[0].replace(/\./g, "").length > 1 ? words[0] : words.join(" ");
 }
 
-// `cells` holds the sheet without its header line. Fully blank lines are ignored, but row numbers
-// still match what the person sees in Excel (where the header is row 1).
-export function mapSheetRows(cells: string[][], mapping: ColumnMapping): SheetRow[] {
-  return cells.flatMap((line, index) => {
+// Finds the people in any sheet: which column has the addresses (by looking at the cells, not the header), which has
+// the names, and where the rows start. Null when there is no address anywhere.
+export function findColumns(cells: string[][]): FoundColumns | null {
+  const width = cells.reduce((widest, line) => Math.max(widest, line.length), 0);
+  const counts = Array.from({ length: width }, () => 0);
+  for (const line of cells) line.forEach((cell, index) => (counts[index] += addressesIn(cell).length === 1 ? 1 : 0));
+  const most = Math.max(0, ...counts);
+  if (!most) return null;
+  const email = counts.indexOf(most);
+
+  // The header is above the first address: the lowest row there that has a heading we know. A title above it is skipped.
+  const firstPerson = cells.findIndex((line) => addressesIn(line[email] ?? "").length === 1);
+  const isHeader = (line: string[]) =>
+    line.some((cell) => EMAIL_HEADER.test(cell.trim()) || (NAME_HEADERS.some((hint) => hint.test(cell.trim())) && !NOT_A_NAME.test(cell)));
+  const above = cells.slice(0, firstPerson);
+  const known = above.findLastIndex(isHeader);
+  const header = known !== -1 ? known : above.findLastIndex((line) => line.some((cell) => cell.trim()));
+  const headerLine = header === -1 ? [] : cells[header];
+  const lines = cells.slice(header + 1);
+
+  return {
+    headers: Array.from({ length: width }, (_, index) => headerLine[index]?.trim() || `Column ${index + 1}`),
+    lines,
+    firstRow: header + 2,
+    columns: { email, name: findNameColumn(headerLine, lines, email, width) },
+  };
+}
+
+function findNameColumn(headers: string[], lines: string[][], email: number, width: number) {
+  const usable = Array.from({ length: width }, (_, index) => index).filter(
+    (index) => index !== email && !NOT_A_NAME.test(headers[index] ?? "") && lines.some((line) => looksLikeName(line[index] ?? "")),
+  );
+  for (const hint of NAME_HEADERS) {
+    const match = usable.find((index) => hint.test(headers[index]?.trim() ?? ""));
+    if (match !== undefined) return match;
+  }
+  // No heading helps: take the column whose words turn up in the addresses, like "Asha" in asha.rao@example.com.
+  const score = (index: number) =>
+    lines.filter((line) => {
+      const cell = line[index] ?? "";
+      const local = addressesIn(line[email] ?? "")[0]?.split("@")[0] ?? "";
+      return looksLikeName(cell) && cell.toLowerCase().split(/[\s.,]+/).some((word) => word.length > 2 && local.includes(word));
+    }).length;
+  const [best] = usable.map((index) => ({ index, score: score(index) })).sort((a, b) => b.score - a.score);
+  return best?.score ? best.index : null;
+}
+
+// Fully blank lines are ignored, but row numbers still match what the person sees in Excel.
+export function mapSheetRows({ headers, lines, firstRow }: Omit<FoundColumns, "columns">, { email, name }: ColumnMapping): SheetRow[] {
+  const alreadyFirst = name !== null && FIRST_NAME.test(headers[name] ?? "");
+  return lines.flatMap((line, index) => {
     if (line.every((cell) => !cell.trim())) return [];
-    const pick = (column: number | null) => (column === null ? "" : (line[column] ?? "").slice(0, 1000));
-    return [{ row: index + 2, email: pick(mapping.email), firstName: pick(mapping.firstName), company: pick(mapping.company) }];
+    const address = (line[email] ?? "").slice(0, 1000);
+    const fullName = name === null ? "" : (line[name] ?? "").slice(0, 1000);
+    const found = addressesIn(address);
+    return [
+      {
+        row: firstRow + index,
+        // "Asha Rao <asha@example.com>" gives the address alone.
+        email: found.length === 1 && /[<>:()]/.test(address) ? found[0] : address,
+        firstName: alreadyFirst ? fullName : firstNameFrom(fullName),
+        company: "",
+      },
+    ];
   });
 }
 
