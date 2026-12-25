@@ -103,8 +103,13 @@ slugs present in `lib/product-pass/catalog.ts` are supported. Keep partial
 deadlines in `redeem_month` (YYYY-MM), with `redeem_by` null. Confirm admin
 access, the workspace ID and the import count before enabling delivery.
 
-The migration registers `toolkit-product-pass` through the existing Vault
-helper. Apply the path migration so the job includes /teams exactly once. The POST handler
+Apply the path and origin migrations after the inventory migration. The
+`toolkit-product-pass` job uses the Vault cron secret. It targets the same
+/teams origin as the website's rewrite, overriding the legacy Vercel host
+for this job only. Verify this mapping whenever the website moves. A 200
+response with a sent count of zero is expected outside deadline windows.
+Confirm one overview notification per active admin after initial import.
+The POST handler
 requires the cron bearer secret. It checks at 09:00 and 10:00 IST, using
 stable bell IDs, one mail receipt per workspace per day and a Resend
 idempotency key. Email goes only to Aditi while her account is an active
