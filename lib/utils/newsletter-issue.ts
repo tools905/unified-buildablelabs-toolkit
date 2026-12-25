@@ -51,3 +51,32 @@ export function issueExcerpt(body: string, maxWords = 60) {
 
   return paragraphs;
 }
+
+// The first lines of an issue for the client email: whole sentences, about 4 or 5 lines of the email. Paragraph
+// breaks are kept.
+export function issueOpening(body: string, maxWords = 65) {
+  const opening: string[] = [];
+  let used = 0;
+  for (const paragraph of issueExcerpt(body, 400)) {
+    const kept: string[] = [];
+    for (const sentence of paragraph.split(/(?<=[.!?…]["'”’)]*)\s+/)) {
+      const words = sentence.split(" ").length;
+      if (used && used + words > maxWords) return [...opening, kept.join(" ")].filter(Boolean).join("\n\n");
+      kept.push(sentence);
+      used += words;
+    }
+    opening.push(kept.join(" "));
+  }
+  return opening.join("\n\n");
+}
+
+// The issue's main section headings, without the one above the opening.
+export function issueHeadings(body: string, max = 5) {
+  const lines = body.split("\n").map((line) => line.trim()).filter(Boolean);
+  return lines
+    .slice(1)
+    .filter((line) => line.startsWith("## "))
+    .map((line) => plainText(line.slice(3)))
+    .filter(Boolean)
+    .slice(0, max);
+}

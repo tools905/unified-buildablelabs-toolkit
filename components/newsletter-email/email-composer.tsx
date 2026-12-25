@@ -331,7 +331,7 @@ export function EmailComposer({
               <Field label="Blog title">
                 {(field) => <Input {...field} maxLength={300} value={values.story_title} onChange={(e) => set("story_title", e.target.value)} />}
               </Field>
-              <Field label="Excerpt" note="The first 40% of the post, or a short summary. Leave a blank line between paragraphs.">
+              <Field label="Opening and summary" note="The first few lines of the post, then short points. Start a line with - to make it a bullet.">
                 {(field) => (
                   <Textarea {...field} className="min-h-56" maxLength={20000} value={values.story_excerpt} onChange={(e) => set("story_excerpt", e.target.value)} />
                 )}

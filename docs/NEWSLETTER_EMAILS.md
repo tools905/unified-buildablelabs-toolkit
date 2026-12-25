@@ -1,6 +1,6 @@
 # Emailing a blog post to a list
 
-1. **Newsletter** page, **Import client list** (or the *Client lists* section): add people one at a time or from a sheet (`.csv` or `.xlsx`).
+1. **Newsletter** page, **Import client list** (or the *Client lists* section): add people one at a time or from a sheet (`.csv` or `.xlsx`). It finds the email and name columns by itself, whatever they are called and whichever tab they are on, and ignores the rest.
 2. Open a published post and press **Send**. The email is filled in from the post and can be edited.
 3. Choose the list. More people can be added here too.
 4. Not connected yet? The page asks for a **Gmail** account first. Newsletters go out from that address.
@@ -8,6 +8,10 @@
 
 Drafts, progress and history: `/tools/newsletter/emails` ("Email"), with the folders Drafts, Outbox and Sent. It also
 lists the emails to website subscribers. `/tools/newsletter/sends` now redirects there.
+
+A new email holds the first 4 or 5 lines of the post and a few summary points, never the whole post. The points are
+written by the AI provider when `OPENROUTER_API_KEY` or `DEEPSEEK_API_KEY` is set
+(`lib/services/newsletter-summary-service.ts`). Without one, they are the post's section headings, to be reworded.
 
 The Medium and Substack links come from the post's Cross-post history (the newest link saved for each). Pressing Send
 again fills in any that are still blank in the draft.

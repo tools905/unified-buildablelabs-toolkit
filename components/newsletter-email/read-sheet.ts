@@ -1,10 +1,12 @@
+import { findColumns, type FoundColumns } from "@/lib/utils/newsletter-list";
 import { MAX_IMPORT_ROWS } from "@/lib/validation/newsletter-email-schema";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-export type Sheet = { headers: string[]; lines: string[][] };
+export type Sheet = FoundColumns;
 
-// Reads a .csv or .xlsx in the browser. The file itself is never uploaded, only the chosen columns.
+// Reads a .csv or .xlsx in the browser and finds the emails and names in it. With several tabs, the one with the most
+// people is used. The file itself is never uploaded, only those two columns.
 // Throws an Error worded for the person.
 export async function readSheet(file: File): Promise<Sheet> {
   const kind = file.name.toLowerCase().split(".").pop();
@@ -13,22 +15,24 @@ export async function readSheet(file: File): Promise<Sheet> {
   }
   if (file.size > MAX_FILE_BYTES) throw new Error("That file is over 10 MB. Keep only the contact columns and try again.");
 
-  let cells: string[][];
+  let tabs: string[][][];
   try {
-    cells = kind === "csv" ? await readCsv(file) : await readExcel(file);
+    tabs = kind === "csv" ? [await readCsv(file)] : await readExcel(file);
   } catch {
     throw new Error("That file couldn't be read. Open it in Excel or Google Sheets, save it again, and retry.");
   }
 
-  const [headerLine = [], ...lines] = cells;
-  const width = Math.max(headerLine.length, ...lines.slice(0, 50).map((line) => line.length));
-  const headers = Array.from({ length: width }, (_, index) => headerLine[index]?.trim() || `Column ${index + 1}`);
-  const filled = lines.filter((line) => line.some((cell) => cell.trim())).length;
-  if (!filled) throw new Error("There are no rows under the header line.");
+  const filledRows = (sheet: Sheet) => sheet.lines.filter((line) => line.some((cell) => cell.trim())).length;
+  const [sheet] = tabs
+    .map(findColumns)
+    .filter((found) => found !== null)
+    .sort((a, b) => filledRows(b) - filledRows(a));
+  if (!sheet) throw new Error("No email addresses were found in this file.");
+  const filled = filledRows(sheet);
   if (filled > MAX_IMPORT_ROWS) {
     throw new Error(`This sheet has ${filled.toLocaleString("en-US")} rows. The limit is ${MAX_IMPORT_ROWS.toLocaleString("en-US")}, so split it into two files.`);
   }
-  return { headers, lines };
+  return sheet;
 }
 
 async function readCsv(file: File) {
@@ -38,7 +42,7 @@ async function readCsv(file: File) {
 }
 
 async function readExcel(file: File) {
-  const { readSheet: readFirstSheet } = await import("read-excel-file/browser");
-  const rows = await readFirstSheet(file);
-  return rows.map((row) => row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))));
+  const { default: readAllSheets } = await import("read-excel-file/browser");
+  const sheets = await readAllSheets(file);
+  return sheets.map(({ data }) => data.map((row) => row.map((cell) => (cell === null || cell === undefined ? "" : String(cell)))));
 }

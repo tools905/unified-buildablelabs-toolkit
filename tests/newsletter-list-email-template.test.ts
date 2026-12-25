@@ -97,6 +97,12 @@ describe("renderNewsletterEmail", () => {
     expect(render("Asha", { design: "gone" as never }).html).toBe(render("Asha").html);
   });
 
+  it("turns lines starting with a dash into a bullet list", () => {
+    const { html, text } = render("Asha", { story_excerpt: "Opening.\n\nIn short:\n- One & only\n- Two" });
+    expect(html).toMatch(/In short:<\/p>\n<ul[^>]*><li[^>]*>One &amp; only<\/li><li[^>]*>Two<\/li><\/ul>/);
+    expect(text).toContain("In short:\n- One & only\n- Two");
+  });
+
   it("keeps the subject on one line", () => {
     expect(render("Asha\r\nBcc: x@y.com").subject).toBe("What we learned, Asha Bcc: x@y.com");
   });
